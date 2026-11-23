@@ -1,13 +1,13 @@
 class UserModel {
   final String uid;
-  final String fullName; // Yahan bara 'N' hai
+  final String fullName;
   final String email;
   final String role;
   final String status;
 
   UserModel({
     required this.uid,
-    required this.fullName, // Yahan bhi bara 'N' hai
+    required this.fullName,
     required this.email,
     required this.role,
     required this.status,
@@ -27,7 +27,7 @@ class UserModel {
   // Firebase mein data save (Model se Map)
   Map<String, dynamic> toMap() {
     return {
-      'fullName': fullName, // Yahan bhi bara 'N'
+      'fullName': fullName,
       'email': email,
       'role': role,
       'status': status,

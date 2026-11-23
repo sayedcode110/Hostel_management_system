@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:get/get.dart';
 import 'package:hostels_management_system/utils/app_theme.dart';
+import 'package:hostels_management_system/view/admin_panel/super_admin_dashboard.dart'; // Naya Dashboard
 import 'package:hostels_management_system/view/auth/login_screen.dart';
 import 'package:hostels_management_system/view/auth/signup_screen.dart';
 import 'package:hostels_management_system/view/auth/splash_screen.dart';
-import 'package:hostels_management_system/view/home/super_admin_home.dart';
 import 'package:hostels_management_system/view/home/owner_home.dart';
 import 'package:hostels_management_system/view/home/add_hostel_screen.dart';
 import 'package:hostels_management_system/view/home/add_room_screen.dart';
@@ -30,14 +30,19 @@ class MyApp extends StatelessWidget {
     return GetMaterialApp(
       title: 'Hostel Management System',
       debugShowCheckedModeBanner: false,
-
       theme: AppTheme.lightTheme,
       initialRoute: '/splash',
       getPages: [
         GetPage(name: '/splash', page: () => const SplashScreen()),
         GetPage(name: '/login', page: () => const LoginScreen()),
         GetPage(name: '/signup', page: () => const SignupScreen()),
-        GetPage(name: '/super_admin_home', page: () => const SuperAdminHome()),
+
+        // SIRF YAHAN SuperAdminDashboard HAI
+        GetPage(
+          name: '/super_admin_home',
+          page: () => const SuperAdminDashboard(),
+        ),
+
         GetPage(name: '/owner_home', page: () => const OwnerHome()),
         GetPage(name: '/add_hostel', page: () => const AddHostelScreen()),
         GetPage(
