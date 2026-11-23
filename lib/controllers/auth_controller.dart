@@ -31,12 +31,13 @@ class AuthController extends GetxController {
       await credential.user?.updateDisplayName(name.trim());
 
       // 3. Firestore mein user ka data save karo
+      // Self sign-up is always a plain 'user'. Owners/admins are created
+      // by the super admin / owner, and flags live in the 'flags' collection.
       await _firestore.collection('users').doc(credential.user!.uid).set({
         'uid': credential.user!.uid,
         'name': name.trim(),
         'email': email.trim(),
-        'role': 'user', // Default role — baad mein change hoga
-        'isFlagged': false,
+        'role': 'user',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
