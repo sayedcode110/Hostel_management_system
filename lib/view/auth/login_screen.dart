@@ -168,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 );
                                 Get.snackbar('Success', 'Login successful');
 
-                                Get.offAllNamed('/home');
+                                Get.offAllNamed('/splash');
                               } catch (e) {
                                 Get.snackbar('Error', e.toString());
                               }

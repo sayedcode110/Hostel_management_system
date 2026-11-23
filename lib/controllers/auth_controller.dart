@@ -1,18 +1,16 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:get/get.dart';
+import 'package:hostels_management_system/Models/user_model.dart';
 
 class AuthController extends GetxController {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Loading state — UI mein spinner dikhane ke liye
   var isLoading = false.obs;
-
-  // Current user
   User? get currentUser => _auth.currentUser;
 
-  // SIGN UP — Auth + Firestore dono mein data save
+  // SIGN UP
   Future<UserCredential> signUp(
     String name,
     String email,
@@ -20,26 +18,24 @@ class AuthController extends GetxController {
   ) async {
     try {
       isLoading.value = true;
-
-      // 1. Firebase Auth mein user banao
       UserCredential credential = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
 
-      // 2. Display name set karo
-      await credential.user?.updateDisplayName(name.trim());
+      UserModel newUser = UserModel(
+        uid: credential.user!.uid,
+        fullName: name.trim(),
+        email: email.trim(),
+        role: 'resident',
+        status: 'active',
+      );
 
-      // 3. Firestore mein user ka data save karo
-      await _firestore.collection('users').doc(credential.user!.uid).set({
-        'uid': credential.user!.uid,
-        'name': name.trim(),
-        'email': email.trim(),
-        'role': 'user', // Default role — baad mein change hoga
-        'isFlagged': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
+      await _firestore
+          .collection('users')
+          .doc(credential.user!.uid)
+          .set(newUser.toMap());
+      await _auth.signOut();
       return credential;
     } on FirebaseAuthException catch (e) {
       throw Exception(e.message ?? 'Signup failed');
@@ -48,18 +44,80 @@ class AuthController extends GetxController {
     }
   }
 
-  // LOGIN
+  // LOGIN (Yahan Debug lines add ki hain)
   Future<UserCredential> login(String email, String password) async {
     try {
       isLoading.value = true;
-      return await _auth.signInWithEmailAndPassword(
+
+      print("DEBUG: Trying to login with: $email");
+
+      UserCredential cred = await _auth.signInWithEmailAndPassword(
         email: email.trim(),
-        password: password,
+        password: password.trim(),
       );
+
+      print("DEBUG: Login successful! User UID: ${cred.user?.uid}");
+      return cred;
     } on FirebaseAuthException catch (e) {
+      print("DEBUG: LOGIN ERROR CODE: ${e.code}");
+      print("DEBUG: LOGIN ERROR MESSAGE: ${e.message}");
       throw Exception(e.message ?? 'Login failed');
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  Future<String> getUserRole() async {
+    try {
+      if (_auth.currentUser == null) {
+        print("DEBUG: No user is logged in.");
+        return 'login';
+      }
+
+      print("DEBUG: User UID is: ${_auth.currentUser!.uid}");
+
+      DocumentSnapshot doc = await _firestore
+          .collection('users')
+          .doc(_auth.currentUser!.uid)
+          .get();
+
+      if (doc.exists && doc.data() != null) {
+        var data = doc.data() as Map<String, dynamic>;
+        print("DEBUG: User data found: $data");
+        return data['role']?.toString() ?? 'resident';
+      } else {
+        print("DEBUG: No data found in Firestore for this user.");
+        return 'login';
+      }
+    } catch (e) {
+      print("DEBUG: Error getting role: $e");
+      return 'login';
+    }
+  }
+
+  // OWNER ACCOUNT
+  Future<String> createOwnerAccount(
+    String name,
+    String email,
+    String password,
+  ) async {
+    try {
+      UserCredential credential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+
+      await _firestore.collection('users').doc(credential.user!.uid).set({
+        'uid': credential.user!.uid,
+        'fullName': name.trim(),
+        'email': email.trim(),
+        'role': 'owner',
+        'status': 'active',
+      });
+
+      return credential.user!.uid;
+    } on FirebaseAuthException catch (e) {
+      throw Exception(e.message ?? 'Owner account failed');
     }
   }
 
