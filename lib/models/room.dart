@@ -1,0 +1,1 @@
+class Room { final String number, type, floor; final int beds, occupied; final double fee; const Room({required this.number, required this.type, required this.floor, required this.beds, required this.occupied, required this.fee}); bool get available => occupied < beds; }

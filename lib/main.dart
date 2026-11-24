@@ -1,58 +1,32 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:get/get.dart';
-import 'package:hostels_management_system/utils/app_theme.dart';
-import 'package:hostels_management_system/view/admin_panel/super_admin_dashboard.dart'; // Naya Dashboard
-import 'package:hostels_management_system/view/auth/login_screen.dart';
-import 'package:hostels_management_system/view/auth/signup_screen.dart';
-import 'package:hostels_management_system/view/auth/splash_screen.dart';
-import 'package:hostels_management_system/view/home/owner_home.dart';
-import 'package:hostels_management_system/view/home/add_hostel_screen.dart';
-import 'package:hostels_management_system/view/home/add_room_screen.dart';
-import 'package:hostels_management_system/controllers/auth_controller.dart';
+import 'core/theme/app_theme.dart';
+import 'view/auth/login_screen.dart';
+import 'view/super_admin/super_admin_dashboard.dart';
+import 'view/owner/owner_dashboard.dart';
+import 'view/admin/admin_dashboard.dart';
+import 'view/user/user_dashboard.dart';
 
-import 'firebase_options.dart';
-
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-
-  Get.put(AuthController());
-
-  runApp(const MyApp());
+  runApp(const HostelManagementApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class HostelManagementApp extends StatelessWidget {
+  const HostelManagementApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return GetMaterialApp(
-      title: 'Hostel Management System',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      initialRoute: '/splash',
-      getPages: [
-        GetPage(name: '/splash', page: () => const SplashScreen()),
-        GetPage(name: '/login', page: () => const LoginScreen()),
-        GetPage(name: '/signup', page: () => const SignupScreen()),
-
-        // SIRF YAHAN SuperAdminDashboard HAI
-        GetPage(
-          name: '/super_admin_home',
-          page: () => const SuperAdminDashboard(),
-        ),
-
-        GetPage(name: '/owner_home', page: () => const OwnerHome()),
-        GetPage(name: '/add_hostel', page: () => const AddHostelScreen()),
-        GetPage(
-          name: '/add_room',
-          page: () {
-            final hostelId = Get.arguments as String? ?? '';
-            return AddRoomScreen(hostelId: hostelId);
-          },
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => GetMaterialApp(
+    title: 'HostelPro - Management System',
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.light,
+    initialRoute: '/',
+    getPages: [
+      GetPage(name: '/', page: () => const LoginScreen()),
+      GetPage(name: '/super-admin', page: () => const SuperAdminDashboard()),
+      GetPage(name: '/owner', page: () => const OwnerDashboard()),
+      GetPage(name: '/admin', page: () => const AdminDashboard()),
+      GetPage(name: '/user', page: () => const UserDashboard()),
+    ],
+  );
 }
