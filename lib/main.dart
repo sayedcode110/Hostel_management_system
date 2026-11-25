@@ -1,16 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'core/constants/app_strings.dart';
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'controllers/auth_controller.dart';
+import 'firebase_options.dart';
 
-void main() {
-  runApp(const HostelManagementApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  final authController = AuthController();
+
+  final initialRoute = await authController.getInitialRoute();
+
+  Get.put(authController);
+
+  runApp(HostelManagementApp(initialRoute: initialRoute));
 }
 
 class HostelManagementApp extends StatelessWidget {
-  const HostelManagementApp({super.key});
+  final String initialRoute;
+
+  const HostelManagementApp({super.key, required this.initialRoute});
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +33,7 @@ class HostelManagementApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: AppStrings.appName,
       theme: AppTheme.lightTheme,
-      initialRoute: AppRoutes.superAdminLayout,
+      initialRoute: initialRoute,
       getPages: AppRoutes.pages,
     );
   }

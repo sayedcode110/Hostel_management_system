@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
+import '../../controllers/auth_controller.dart';
 import '../constants/app_colors.dart';
 
 class SidebarItem {
@@ -156,7 +158,20 @@ class AppSidebar extends StatelessWidget {
               'Logout',
               style: TextStyle(color: AppColors.error),
             ),
-            onTap: () {},
+            onTap: () {
+              Get.defaultDialog(
+                title: 'Confirm Logout',
+                middleText: 'Kya aap logout karna chahte hain?',
+                textCancel: 'Cancel',
+                textConfirm: 'Logout',
+                confirmTextColor: Colors.white,
+                buttonColor: AppColors.error,
+                onConfirm: () {
+                  Get.back();
+                  Get.find<AuthController>().logout();
+                },
+              );
+            },
           ),
 
           const SizedBox(height: 12),

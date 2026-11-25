@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_sidebar.dart';
 
 import 'package:get/get.dart';
