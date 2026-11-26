@@ -33,7 +33,11 @@ class HostelManagementApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: AppStrings.appName,
       theme: AppTheme.lightTheme,
+<<<<<<< HEAD
       initialRoute: initialRoute,
+=======
+      initialRoute: AppRoutes.ownerLayout, // was superAdminLayout
+>>>>>>> bc0d0c2 (Add owner hostel room and student management)
       getPages: AppRoutes.pages,
     );
   }

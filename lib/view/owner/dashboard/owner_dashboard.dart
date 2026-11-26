@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
-import '../../../core/widgets/app_sidebar.dart';
 
 class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({super.key});
@@ -12,195 +12,147 @@ class OwnerDashboard extends StatefulWidget {
 }
 
 class _OwnerDashboardState extends State<OwnerDashboard> {
-  int selectedIndex = 0;
-
-  final List<SidebarItem> sidebarItems = [
-    SidebarItem(
-      title: 'Dashboard',
-      icon: Icons.dashboard_outlined,
-      onTap: () {},
-    ),
-    SidebarItem(
-      title: 'Hostel Information',
-      icon: Icons.apartment_outlined,
-      onTap: () {},
-    ),
-    SidebarItem(
-      title: 'Manage Admins',
-      icon: Icons.manage_accounts_outlined,
-      onTap: () {},
-    ),
-    SidebarItem(title: 'Reports', icon: Icons.bar_chart_outlined, onTap: () {}),
-  ];
-
-  final List<Map<String, dynamic>> statistics = [
-    {
-      'title': 'Total Students',
-      'value': '248',
-      'icon': Icons.people_outline,
-      'color': Color(0xFF2563EB),
-    },
-    {
-      'title': 'Total Rooms',
-      'value': '120',
-      'icon': Icons.meeting_room_outlined,
-      'color': Color(0xFF7C3AED),
-    },
-    {
-      'title': 'Available Rooms',
-      'value': '32',
-      'icon': Icons.bed_outlined,
-      'color': Color(0xFF16A34A),
-    },
-    {
-      'title': 'Monthly Revenue',
-      'value': 'Rs. 8.5L',
-      'icon': Icons.account_balance_wallet_outlined,
-      'color': Color(0xFFF59E0B),
-    },
-  ];
+  final HostelStore store = HostelStore.instance;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Row(
-        children: [
-          AppSidebar(
-            appName: 'HMS',
-            userName: 'Hostel Owner',
-            userRole: 'Owner',
-            items: sidebarItems,
-            selectedIndex: selectedIndex,
-            onItemSelected: (index) {
-              setState(() {
-                selectedIndex = index;
-              });
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final statistics = [
+            {
+              'title': 'Total Students',
+              'value': '${store.students.length}',
+              'icon': Icons.people_outline,
+              'color': const Color(0xFF2563EB),
             },
-          ),
+            {
+              'title': 'Total Rooms',
+              'value': '${store.rooms.length}',
+              'icon': Icons.meeting_room_outlined,
+              'color': const Color(0xFF7C3AED),
+            },
+            {
+              'title': 'Available Beds',
+              'value': '${store.availableBeds}',
+              'icon': Icons.bed_outlined,
+              'color': const Color(0xFF16A34A),
+            },
+            {
+              'title': 'Monthly Revenue',
+              'value': formatRs(store.monthlyRevenue),
+              'icon': Icons.account_balance_wallet_outlined,
+              'color': const Color(0xFFF59E0B),
+            },
+          ];
 
-          Expanded(
-            child: Column(
-              children: [
-                const AppHeader(
-                  title: 'Owner Dashboard',
-                  subtitle: 'Monitor your hostel performance and activities',
-                  userName: 'Owner',
-                ),
-
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildWelcomeCard(),
-
-                        const SizedBox(height: 30),
-
-                        const Text(
-                          'Hostel Overview',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
+          return Column(
+            children: [
+              const AppHeader(
+                title: 'Owner Dashboard',
+                subtitle: 'Monitor your hostel performance and activities',
+                userName: 'Owner',
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildWelcomeCard(),
+                      const SizedBox(height: 30),
+                      const Text(
+                        'Hostel Overview',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
+                      ),
+                      const SizedBox(height: 20),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final columns = constraints.maxWidth > 900
+                              ? 4
+                              : constraints.maxWidth > 550
+                              ? 2
+                              : 1;
 
-                        const SizedBox(height: 20),
+                          return GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: statistics.length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  crossAxisSpacing: 18,
+                                  mainAxisSpacing: 18,
+                                  childAspectRatio: 1.8,
+                                ),
+                            itemBuilder: (context, index) {
+                              final item = statistics[index];
 
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final columns = constraints.maxWidth > 900
-                                ? 4
-                                : constraints.maxWidth > 550
-                                ? 2
-                                : 1;
-
-                            return GridView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: statistics.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: columns,
-                                    crossAxisSpacing: 18,
-                                    mainAxisSpacing: 18,
-                                    childAspectRatio: 1.8,
-                                  ),
-                              itemBuilder: (context, index) {
-                                final item = statistics[index];
-
-                                return _StatCard(
-                                  title: item['title'],
-                                  value: item['value'],
-                                  icon: item['icon'],
-                                  color: item['color'],
-                                );
-                              },
-                            );
-                          },
+                              return _StatCard(
+                                title: item['title'] as String,
+                                value: item['value'] as String,
+                                icon: item['icon'] as IconData,
+                                color: item['color'] as Color,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 32),
+                      const Text(
+                        'Room Occupancy',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
-
-                        const SizedBox(height: 32),
-
-                        const Text(
-                          'Room Occupancy',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildOccupancyCard(),
+                      const SizedBox(height: 32),
+                      const Text(
+                        'Recent Activities',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
-
-                        const SizedBox(height: 16),
-
-                        _buildOccupancyCard(),
-
-                        const SizedBox(height: 32),
-
-                        const Text(
-                          'Recent Activities',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        _activityItem(
-                          Icons.person_add_alt_1_outlined,
-                          'New student registered',
-                          'Ali Ahmed joined the hostel',
-                          'Today',
-                          AppColors.primary,
-                        ),
-
-                        _activityItem(
-                          Icons.payments_outlined,
-                          'Payment received',
-                          'Rs. 12,000 payment received',
-                          'Yesterday',
-                          AppColors.success,
-                        ),
-
-                        _activityItem(
-                          Icons.report_problem_outlined,
-                          'New complaint submitted',
-                          'Room maintenance complaint',
-                          '2 days ago',
-                          AppColors.warning,
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 16),
+                      _activityItem(
+                        Icons.person_add_alt_1_outlined,
+                        'New student registered',
+                        'Kashif Mallah joined the hostel',
+                        'Today',
+                        AppColors.primary,
+                      ),
+                      _activityItem(
+                        Icons.payments_outlined,
+                        'Payment received',
+                        'Rs. 12,000 payment received',
+                        'Yesterday',
+                        AppColors.success,
+                      ),
+                      _activityItem(
+                        Icons.report_problem_outlined,
+                        'New complaint submitted',
+                        'Room maintenance complaint',
+                        '2 days ago',
+                        AppColors.warning,
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -237,6 +189,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   }
 
   Widget _buildOccupancyCard() {
+    final percent = (store.occupancyRate * 100).round();
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -248,16 +202,16 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Room Occupancy Rate',
+              const Text(
+                'Bed Occupancy Rate',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
               ),
               Text(
-                '73%',
-                style: TextStyle(
+                '$percent%',
+                style: const TextStyle(
                   color: AppColors.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
@@ -268,24 +222,30 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           const SizedBox(height: 18),
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: const LinearProgressIndicator(
-              value: 0.73,
+            child: LinearProgressIndicator(
+              value: store.occupancyRate,
               minHeight: 12,
               backgroundColor: AppColors.background,
               color: AppColors.primary,
             ),
           ),
           const SizedBox(height: 14),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '88 Occupied Rooms',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                '${store.occupiedBeds} Occupied Beds',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
               ),
               Text(
-                '32 Available Rooms',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                '${store.availableBeds} Available Beds',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),

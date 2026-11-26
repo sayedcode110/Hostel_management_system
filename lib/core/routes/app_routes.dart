@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../../view/auth/login_screen.dart';
 import '../../view/auth/forgot_password_screen.dart';
+import '../../view/owner/layout/owner_layout.dart';
 import '../../view/super_admin/layout/super_admin_layout.dart';
 import '../../view/super_admin/dashboard/super_admin_dashboard.dart';
 import '../../view/super_admin/hostels/hostels_screen.dart';
@@ -19,7 +20,9 @@ class AppRoutes {
   static const String adminDashboard = '/admin-dashboard';
   static const String owners = '/owners';
   static const String admins = '/admins';
+
   static const String ownerDashboard = '/ownerDashboard';
+  static const String ownerLayout = '/owner-layout';
 
   static final List<GetPage> pages = [
     GetPage(name: login, page: () => const LoginScreen()),
@@ -31,5 +34,6 @@ class AppRoutes {
     GetPage(name: adminDashboard, page: () => const AdminDashboard()),
     GetPage(name: superAdminLayout, page: () => const SuperAdminLayout()),
     GetPage(name: ownerDashboard, page: () => const OwnerDashboard()),
+    GetPage(name: ownerLayout, page: () => const OwnerLayout()),
   ];
 }
