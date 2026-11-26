@@ -127,7 +127,6 @@ class AuthController extends GetxController {
         return AppRoutes.ownerDashboard;
 
       case 'admin':
-      case 'hostel_admin':
         return AppRoutes.adminDashboard;
 
       // User dashboard route abhi project mein available nahi
@@ -135,7 +134,7 @@ class AuthController extends GetxController {
         return null;
 
       default:
-        return null;
+        return AppRoutes.login;
     }
   }
 

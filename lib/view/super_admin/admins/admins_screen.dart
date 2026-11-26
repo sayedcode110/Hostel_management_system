@@ -133,7 +133,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                       _dialogField('Location', locationController),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: status,
+                        initialValue: status,
                         decoration: const InputDecoration(
                           labelText: 'Admin Status',
                           border: OutlineInputBorder(),

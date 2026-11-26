@@ -1,61 +1,136 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
 import '../../models/hostel_model.dart';
 
-class HostelController {
-  final List<HostelModel> _hostels = [
-    HostelModel(
-      name: 'Al Madina Boys Hostel',
-      owner: 'Ahmed Ali',
-      location: 'Hyderabad',
-      phone: '+92 300 1234567',
-      rooms: '120',
-      students: '248',
-      status: 'Approved',
-    ),
-    HostelModel(
-      name: 'City Student Hostel',
-      owner: 'Usman Khan',
-      location: 'Karachi',
-      phone: '+92 301 7654321',
-      rooms: '80',
-      students: '145',
-      status: 'Pending',
-    ),
-    HostelModel(
-      name: 'Royal Girls Hostel',
-      owner: 'Sara Ahmed',
-      location: 'Sukkur',
-      phone: '+92 302 4567890',
-      rooms: '60',
-      students: '95',
-      status: 'Approved',
-    ),
-    HostelModel(
-      name: 'Student Residence',
-      owner: 'Bilal Hussain',
-      location: 'Nawabshah',
-      phone: '+92 303 9876543',
-      rooms: '45',
-      students: '70',
-      status: 'Rejected',
-    ),
-  ];
+class HostelController extends ChangeNotifier {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  final List<HostelModel> _hostels = [];
 
   List<HostelModel> get hostels => _hostels;
 
-  int get totalHostels => _hostels.length;
+  bool isLoading = false;
+  String? errorMessage;
 
-  int get approvedCount => _hostels.where((h) => h.status == 'Approved').length;
+  // LOAD HOSTELS FROM FIRESTORE
+  Future<void> loadHostels() async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
 
-  int get pendingCount => _hostels.where((h) => h.status == 'Pending').length;
+    try {
+      final snapshot = await _firestore.collection('hostels').get();
 
-  int get rejectedCount => _hostels.where((h) => h.status == 'Rejected').length;
+      _hostels.clear();
 
+      for (var doc in snapshot.docs) {
+        _hostels.add(HostelModel.fromMap(doc.data(), doc.id));
+      }
+    } catch (e) {
+      errorMessage = e.toString();
+    }
+
+    isLoading = false;
+    notifyListeners();
+  }
+
+  // ADD HOSTEL
+  Future<void> addHostel(HostelModel hostel) async {
+    try {
+      final doc = await _firestore.collection('hostels').add(hostel.toMap());
+
+      _hostels.add(
+        HostelModel(
+          id: doc.id,
+          name: hostel.name,
+          owner: hostel.owner,
+          location: hostel.location,
+          phone: hostel.phone,
+          rooms: hostel.rooms,
+          students: hostel.students,
+          status: hostel.status,
+        ),
+      );
+
+      notifyListeners();
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
+    }
+  }
+
+  // UPDATE HOSTEL
+  Future<void> updateHostel(int index, HostelModel hostel) async {
+    try {
+      final oldHostel = _hostels[index];
+
+      await _firestore
+          .collection('hostels')
+          .doc(oldHostel.id)
+          .update(hostel.toMap());
+
+      _hostels[index] = HostelModel(
+        id: oldHostel.id,
+        name: hostel.name,
+        owner: hostel.owner,
+        location: hostel.location,
+        phone: hostel.phone,
+        rooms: hostel.rooms,
+        students: hostel.students,
+        status: hostel.status,
+      );
+
+      notifyListeners();
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
+    }
+  }
+
+  // UPDATE HOSTEL STATUS
+  Future<void> updateStatus(int index, String status) async {
+    try {
+      final hostel = _hostels[index];
+
+      await _firestore.collection('hostels').doc(hostel.id).update({
+        'status': status,
+      });
+
+      hostel.status = status;
+
+      notifyListeners();
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
+    }
+  }
+
+  // DELETE HOSTEL
+  Future<void> deleteHostel(int index) async {
+    try {
+      final hostel = _hostels[index];
+
+      await _firestore.collection('hostels').doc(hostel.id).delete();
+
+      _hostels.removeAt(index);
+
+      notifyListeners();
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
+    }
+  }
+
+  // SEARCH AND FILTER
   List<HostelModel> searchHostels(String query, String filter) {
     return _hostels.where((hostel) {
+      final searchText = query.toLowerCase();
+
       final matchesSearch =
-          hostel.name.toLowerCase().contains(query.toLowerCase()) ||
-          hostel.owner.toLowerCase().contains(query.toLowerCase()) ||
-          hostel.location.toLowerCase().contains(query.toLowerCase());
+          hostel.name.toLowerCase().contains(searchText) ||
+          hostel.owner.toLowerCase().contains(searchText) ||
+          hostel.location.toLowerCase().contains(searchText);
 
       final matchesFilter = filter == 'All' || hostel.status == filter;
 
@@ -63,19 +138,10 @@ class HostelController {
     }).toList();
   }
 
-  void addHostel(HostelModel hostel) {
-    _hostels.add(hostel);
-  }
+  // STATISTICS
+  int get approvedCount => _hostels.where((h) => h.status == 'Approved').length;
 
-  void updateHostel(int index, HostelModel hostel) {
-    _hostels[index] = hostel;
-  }
+  int get pendingCount => _hostels.where((h) => h.status == 'Pending').length;
 
-  void deleteHostel(int index) {
-    _hostels.removeAt(index);
-  }
-
-  void updateStatus(int index, String status) {
-    _hostels[index].status = status;
-  }
+  int get rejectedCount => _hostels.where((h) => h.status == 'Rejected').length;
 }

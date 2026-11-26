@@ -145,7 +145,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           final isWide = constraints.maxWidth > 550;
 
           final filter = DropdownButtonFormField<String>(
-            value: selectedPeriod,
+            initialValue: selectedPeriod,
             decoration: const InputDecoration(
               labelText: 'Report Period',
               border: OutlineInputBorder(),

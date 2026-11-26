@@ -119,7 +119,7 @@ class _AdminManagementScreenState extends State<AdminManagementScreen> {
                       ),
                       const SizedBox(height: 15),
                       DropdownButtonFormField<String>(
-                        value: status,
+                        initialValue: status,
                         decoration: const InputDecoration(
                           labelText: 'Account Status',
                           border: OutlineInputBorder(),

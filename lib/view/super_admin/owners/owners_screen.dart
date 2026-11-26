@@ -136,7 +136,7 @@ class _OwnersScreenState extends State<OwnersScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: status,
+                        initialValue: status,
                         decoration: const InputDecoration(
                           labelText: 'Owner Status',
                           border: OutlineInputBorder(),

@@ -34,19 +34,42 @@ class _HostelsScreenState extends State<HostelsScreen> {
   int get rejectedCount => hostelController.rejectedCount;
 
   @override
+  void initState() {
+    super.initState();
+    hostelController.addListener(_refreshUI);
+    hostelController.loadHostels();
+  }
+
+  void _refreshUI() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    hostelController.removeListener(_refreshUI);
+    hostelController.dispose();
     searchController.dispose();
     super.dispose();
   }
 
-  void updateStatus(int index, String status) {
-    setState(() {
-      hostelController.updateStatus(index, status);
-    });
+  // UPDATE HOSTEL STATUS
+  Future<void> updateStatus(int index, String status) async {
+    try {
+      await hostelController.updateStatus(index, status);
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Hostel status updated to $status')));
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Hostel status updated to $status')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
   }
 
   // ADD / EDIT HOSTEL
@@ -98,9 +121,11 @@ class _HostelsScreenState extends State<HostelsScreen> {
                           labelText: 'Hostel Status',
                           border: OutlineInputBorder(),
                         ),
-                        items: ['Pending', 'Approved', 'Rejected'].map((s) {
-                          return DropdownMenuItem(value: s, child: Text(s));
-                        }).toList(),
+                        items: ['Pending', 'Approved', 'Rejected']
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                         onChanged: (value) {
                           if (value != null) {
                             setDialogState(() {
@@ -115,11 +140,13 @@ class _HostelsScreenState extends State<HostelsScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final values = [
                       nameController.text,
                       ownerController.text,
@@ -130,13 +157,14 @@ class _HostelsScreenState extends State<HostelsScreen> {
                     ];
 
                     if (values.any((v) => v.trim().isEmpty)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
                         const SnackBar(content: Text('Please fill all fields')),
                       );
                       return;
                     }
 
                     final newHostel = HostelModel(
+                      id: hostel?.id ?? '',
                       name: nameController.text.trim(),
                       owner: ownerController.text.trim(),
                       location: locationController.text.trim(),
@@ -146,25 +174,33 @@ class _HostelsScreenState extends State<HostelsScreen> {
                       status: status,
                     );
 
-                    setState(() {
+                    try {
                       if (index == null) {
-                        hostelController.addHostel(newHostel);
+                        await hostelController.addHostel(newHostel);
                       } else {
-                        hostelController.updateHostel(index, newHostel);
+                        await hostelController.updateHostel(index, newHostel);
                       }
-                    });
 
-                    Navigator.pop(dialogContext);
+                      if (!mounted || !dialogContext.mounted) return;
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          index == null
-                              ? 'Hostel added successfully'
-                              : 'Hostel updated successfully',
+                      Navigator.pop(dialogContext);
+
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            index == null
+                                ? 'Hostel added successfully'
+                                : 'Hostel updated successfully',
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    } catch (e) {
+                      if (!mounted || !dialogContext.mounted) return;
+
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text('Firebase Error: $e')),
+                      );
+                    }
                   },
                   child: Text(hostel == null ? 'Add Hostel' : 'Save Changes'),
                 ),
@@ -183,6 +219,7 @@ class _HostelsScreenState extends State<HostelsScreen> {
     });
   }
 
+  // DIALOG TEXT FIELD
   Widget _dialogField(
     String label,
     TextEditingController controller, {
@@ -200,7 +237,7 @@ class _HostelsScreenState extends State<HostelsScreen> {
   }
 
   // DELETE HOSTEL
-  void deleteHostel(int index) {
+  Future<void> deleteHostel(int index) async {
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -209,7 +246,9 @@ class _HostelsScreenState extends State<HostelsScreen> {
           content: const Text('Are you sure you want to delete this hostel?'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
               child: const Text('Cancel'),
             ),
             ElevatedButton(
@@ -217,16 +256,30 @@ class _HostelsScreenState extends State<HostelsScreen> {
                 backgroundColor: AppColors.error,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
-                setState(() {
-                  hostelController.deleteHostel(index);
-                });
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
 
-                Navigator.pop(dialogContext);
+                try {
+                  await hostelController.deleteHostel(index);
 
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Hostel deleted')));
+                  if (!mounted || !dialogContext.mounted) return;
+
+                  Navigator.pop(dialogContext);
+
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Hostel deleted successfully'),
+                    ),
+                  );
+                } catch (e) {
+                  if (!mounted || !dialogContext.mounted) return;
+
+                  Navigator.pop(dialogContext);
+
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Delete Error: $e')),
+                  );
+                }
               },
               child: const Text('Delete'),
             ),
@@ -258,7 +311,9 @@ class _HostelsScreenState extends State<HostelsScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
               child: const Text('Close'),
             ),
           ],
@@ -310,19 +365,23 @@ class _HostelsScreenState extends State<HostelsScreen> {
             userName: 'Super Admin',
           ),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTopSection(),
-                  const SizedBox(height: 25),
-                  _buildStatistics(),
-                  const SizedBox(height: 28),
-                  _buildHostelList(),
-                ],
-              ),
-            ),
+            child: hostelController.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : hostelController.errorMessage != null
+                ? Center(child: Text('Error: ${hostelController.errorMessage}'))
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildTopSection(),
+                        const SizedBox(height: 25),
+                        _buildStatistics(),
+                        const SizedBox(height: 28),
+                        _buildHostelList(),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
@@ -348,8 +407,9 @@ class _HostelsScreenState extends State<HostelsScreen> {
               ? CrossAxisAlignment.center
               : CrossAxisAlignment.start,
           children: [
-            const Expanded(
-              child: Column(
+            SizedBox(
+              width: isWide ? null : double.infinity,
+              child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(

@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/app_sidebar.dart';
 import '../../../core/widgets/app_header.dart';
 
+import '../dashboard/super_admin_dashboard.dart';
+import '../hostels/hostels_screen.dart';
+import '../owners/owners_screen.dart';
+import '../admins/admins_screen.dart';
+
 class SuperAdminLayout extends StatefulWidget {
   const SuperAdminLayout({super.key});
 
@@ -29,12 +34,55 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     Icons.bar_chart_outlined,
   ];
 
+  Widget _getSelectedScreen() {
+    switch (selectedIndex) {
+      case 0:
+        return Column(
+          children: [
+            const AppHeader(
+              title: 'Dashboard',
+              subtitle: 'Manage your hostel system',
+              userName: 'Super Admin',
+            ),
+            const Expanded(child: SuperAdminDashboard()),
+          ],
+        );
+
+      case 1:
+        return const HostelsScreen();
+
+      case 2:
+        return const OwnersScreen();
+
+      case 3:
+        return const AdminsScreen();
+
+      case 4:
+        return const Center(
+          child: Text(
+            'Reports module coming soon',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
+        );
+
+      default:
+        return const SuperAdminDashboard();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<SidebarItem> sidebarItems = List.generate(
+    final sidebarItems = List.generate(
       titles.length,
-      (index) =>
-          SidebarItem(title: titles[index], icon: icons[index], onTap: () {}),
+      (index) => SidebarItem(
+        title: titles[index],
+        icon: icons[index],
+        onTap: () {
+          setState(() {
+            selectedIndex = index;
+          });
+        },
+      ),
     );
 
     return Scaffold(
@@ -52,28 +100,7 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
               });
             },
           ),
-          Expanded(
-            child: Column(
-              children: [
-                AppHeader(
-                  title: titles[selectedIndex],
-                  subtitle: 'Manage your hostel system',
-                  userName: 'Super Admin',
-                ),
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      '${titles[selectedIndex]} Screen',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Expanded(child: _getSelectedScreen()),
         ],
       ),
     );

@@ -32,7 +32,6 @@ class SectionHeader extends StatelessWidget {
                   color: AppColors.textPrimary,
                 ),
               ),
-              if (subtitle case final subtitle?) const SizedBox(height: 5),
               if (subtitle != null)
                 Text(
                   subtitle!,
