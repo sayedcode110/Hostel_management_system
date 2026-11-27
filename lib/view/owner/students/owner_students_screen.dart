@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
@@ -17,6 +20,7 @@ class OwnerStudentsScreen extends StatefulWidget {
 class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   final HostelStore store = HostelStore.instance;
   final TextEditingController _searchController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
   String query = '';
   String filter = 'All'; // All, Assigned, Not Assigned
@@ -29,7 +33,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
 
   List<Student> get _filtered {
     final q = query.trim().toLowerCase();
-    return store.students.where((s) {
+    final list = store.students.where((s) {
       final room = store.roomById(s.roomId);
       final matchesQuery =
           q.isEmpty ||
@@ -43,9 +47,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           (filter == 'Not Assigned' && s.roomId == null);
       return matchesQuery && matchesFilter;
     }).toList();
+
+    // Newest students first (Firestore returns them in no fixed order).
+    list.sort((a, b) => b.joinDate.compareTo(a.joinDate));
+    return list;
   }
 
   void _snack(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
@@ -62,6 +71,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
     final address = TextEditingController();
     String? selectedRoomId;
     String? error;
+    bool saving = false;
+    Uint8List? photoBytes;
 
     showDialog(
       context: context,
@@ -79,6 +90,51 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // ---------------- Photo picker ----------------
+                      Center(
+                        child: Column(
+                          children: [
+                            CircleAvatar(
+                              radius: 46,
+                              backgroundColor: AppColors.background,
+                              backgroundImage: photoBytes != null
+                                  ? MemoryImage(photoBytes!)
+                                  : null,
+                              child: photoBytes == null
+                                  ? const Icon(
+                                      Icons.person,
+                                      size: 46,
+                                      color: AppColors.textSecondary,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () async {
+                                      final XFile? image = await _picker
+                                          .pickImage(
+                                            source: ImageSource.gallery,
+                                            imageQuality: 70,
+                                            maxWidth: 800,
+                                          );
+                                      if (image == null) return;
+                                      final bytes = await image.readAsBytes();
+                                      if (!dialogCtx.mounted) return;
+                                      setDialogState(() => photoBytes = bytes);
+                                    },
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: Text(
+                                photoBytes == null
+                                    ? 'Select Photo'
+                                    : 'Change Photo',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -140,9 +196,9 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                         prefixIcon: Icons.home_outlined,
                       ),
                       const SizedBox(height: 14),
-                      Align(
+                      const Align(
                         alignment: Alignment.centerLeft,
-                        child: const Text(
+                        child: Text(
                           'Assign Room',
                           style: TextStyle(
                             fontSize: 14,
@@ -209,7 +265,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
+                  onPressed: saving ? null : () => Navigator.pop(dialogCtx),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -217,38 +273,65 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () {
-                    if (firstName.text.trim().isEmpty ||
-                        surname.text.trim().isEmpty ||
-                        fatherName.text.trim().isEmpty ||
-                        contact.text.trim().isEmpty) {
-                      setDialogState(() {
-                        error = 'Please fill first name, surname, father name and contact number.';
-                      });
-                      return;
-                    }
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (firstName.text.trim().isEmpty ||
+                              surname.text.trim().isEmpty ||
+                              fatherName.text.trim().isEmpty ||
+                              contact.text.trim().isEmpty) {
+                            setDialogState(() {
+                              error = 'Please fill first name, surname, father name and contact number.';
+                            });
+                            return;
+                          }
 
-                    final ok = store.addStudent(
-                      firstName: firstName.text.trim(),
-                      surname: surname.text.trim(),
-                      fatherName: fatherName.text.trim(),
-                      contact: contact.text.trim(),
-                      cnic: cnic.text.trim(),
-                      address: address.text.trim(),
-                      roomId: selectedRoomId,
-                    );
+                          setDialogState(() {
+                            saving = true;
+                            error = null;
+                          });
 
-                    if (!ok) {
-                      setDialogState(
-                        () => error = 'That room is already full.',
-                      );
-                      return;
-                    }
+                          try {
+                            final ok = await store.addStudent(
+                              firstName: firstName.text.trim(),
+                              surname: surname.text.trim(),
+                              fatherName: fatherName.text.trim(),
+                              contact: contact.text.trim(),
+                              cnic: cnic.text.trim(),
+                              address: address.text.trim(),
+                              roomId: selectedRoomId,
+                            );
 
-                    Navigator.pop(dialogCtx);
-                    _snack('Student added successfully');
-                  },
-                  child: const Text('Add Student'),
+                            if (!dialogCtx.mounted) return;
+
+                            if (!ok) {
+                              setDialogState(() {
+                                saving = false;
+                                error = 'That room is already full.';
+                              });
+                              return;
+                            }
+
+                            Navigator.pop(dialogCtx);
+                            _snack('Student added successfully');
+                          } catch (e) {
+                            if (!dialogCtx.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              error = 'Could not save student: $e';
+                            });
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Add Student'),
                 ),
               ],
             );
@@ -337,6 +420,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   void _showChangeRoomDialog(Student s) {
     String? selectedRoomId = s.roomId;
     String? error;
+    bool saving = false;
 
     showDialog(
       context: context,
@@ -400,7 +484,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
+                  onPressed: saving ? null : () => Navigator.pop(dialogCtx),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -408,18 +492,50 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () {
-                    final ok = store.assignRoom(s.id, selectedRoomId);
-                    if (!ok) {
-                      setDialogState(
-                        () => error = 'That room is already full.',
-                      );
-                      return;
-                    }
-                    Navigator.pop(dialogCtx);
-                    _snack('Room updated');
-                  },
-                  child: const Text('Save'),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            saving = true;
+                            error = null;
+                          });
+
+                          try {
+                            final ok = await store.assignRoom(
+                              s.id,
+                              selectedRoomId,
+                            );
+
+                            if (!dialogCtx.mounted) return;
+
+                            if (!ok) {
+                              setDialogState(() {
+                                saving = false;
+                                error = 'That room is already full.';
+                              });
+                              return;
+                            }
+
+                            Navigator.pop(dialogCtx);
+                            _snack('Room updated');
+                          } catch (e) {
+                            if (!dialogCtx.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              error = 'Could not update room: $e';
+                            });
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save'),
                 ),
               ],
             );
@@ -451,10 +567,15 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              store.removeStudent(s.id);
-              Navigator.pop(dialogCtx);
-              _snack('Student removed');
+            onPressed: () async {
+              try {
+                await store.removeStudent(s.id);
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                _snack('Student removed');
+              } catch (e) {
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                _snack('Could not remove student: $e');
+              }
             },
             child: const Text('Remove'),
           ),
@@ -473,16 +594,49 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
+          if (store.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (store.error != null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.error,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Could not load data:\n${store.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: store.start,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           final students = _filtered;
           final assigned = store.students.where((s) => s.roomId != null).length;
           final notAssigned = store.students.length - assigned;
 
           return Column(
             children: [
-              const AppHeader(
+              AppHeader(
                 title: 'Students',
                 subtitle: 'All students living in your hostel and their rooms',
-                userName: 'Owner',
+                userName: store.ownerName,
               ),
               Expanded(
                 child: SingleChildScrollView(

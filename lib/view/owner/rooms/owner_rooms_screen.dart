@@ -20,6 +20,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
   String filter = 'All'; // All, Available, Full
 
   void _snack(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
@@ -42,6 +43,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
     final rent = TextEditingController();
     int capacity = 2;
     String? error;
+    bool saving = false;
 
     showDialog(
       context: context,
@@ -81,9 +83,9 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Align(
+                      const Align(
                         alignment: Alignment.centerLeft,
-                        child: const Text(
+                        child: Text(
                           'Beds in Room',
                           style: TextStyle(
                             fontSize: 14,
@@ -148,7 +150,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
+                  onPressed: saving ? null : () => Navigator.pop(dialogCtx),
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -156,38 +158,65 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () {
-                    final floorValue = int.tryParse(floor.text.trim());
-                    final rentValue = int.tryParse(rent.text.trim());
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final floorValue = int.tryParse(floor.text.trim());
+                          final rentValue = int.tryParse(rent.text.trim());
 
-                    if (number.text.trim().isEmpty ||
-                        floorValue == null ||
-                        rentValue == null) {
-                      setDialogState(() {
-                        error =
-                            'Enter a room number, a floor and a rent amount.';
-                      });
-                      return;
-                    }
+                          if (number.text.trim().isEmpty ||
+                              floorValue == null ||
+                              rentValue == null) {
+                            setDialogState(() {
+                              error = 'Enter a room number, a floor and a rent amount.';
+                            });
+                            return;
+                          }
 
-                    final ok = store.addRoom(
-                      number: number.text.trim(),
-                      floor: floorValue,
-                      capacity: capacity,
-                      rentPerBed: rentValue,
-                    );
+                          setDialogState(() {
+                            saving = true;
+                            error = null;
+                          });
 
-                    if (!ok) {
-                      setDialogState(
-                        () => error = 'A room with this number already exists.',
-                      );
-                      return;
-                    }
+                          try {
+                            final ok = await store.addRoom(
+                              number: number.text.trim(),
+                              floor: floorValue,
+                              capacity: capacity,
+                              rentPerBed: rentValue,
+                            );
 
-                    Navigator.pop(dialogCtx);
-                    _snack('Room added successfully');
-                  },
-                  child: const Text('Add Room'),
+                            if (!dialogCtx.mounted) return;
+
+                            if (!ok) {
+                              setDialogState(() {
+                                saving = false;
+                                error =
+                                    'A room with this number already exists.';
+                              });
+                              return;
+                            }
+
+                            Navigator.pop(dialogCtx);
+                            _snack('Room added successfully');
+                          } catch (e) {
+                            if (!dialogCtx.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              error = 'Could not save room: $e';
+                            });
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Add Room'),
                 ),
               ],
             );
@@ -306,8 +335,12 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                         Icons.logout_rounded,
                                         color: AppColors.error,
                                       ),
-                                      onPressed: () {
-                                        store.assignRoom(s.id, null);
+                                      onPressed: () async {
+                                        try {
+                                          await store.assignRoom(s.id, null);
+                                        } catch (e) {
+                                          _snack('Could not update: $e');
+                                        }
                                       },
                                     ),
                                   ],
@@ -380,11 +413,20 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                   ),
                                   onPressed: selectedStudentId == null
                                       ? null
-                                      : () {
-                                          store.assignRoom(
-                                            selectedStudentId!,
-                                            room.id,
-                                          );
+                                      : () async {
+                                          final id = selectedStudentId!;
+                                          try {
+                                            final ok = await store.assignRoom(
+                                              id,
+                                              room.id,
+                                            );
+                                            if (!ok) {
+                                              _snack('This room is full.');
+                                            }
+                                          } catch (e) {
+                                            _snack('Could not assign: $e');
+                                          }
+                                          if (!dialogCtx.mounted) return;
                                           setDialogState(
                                             () => selectedStudentId = null,
                                           );
@@ -402,10 +444,19 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                     TextButton(
                       onPressed: occupants.isNotEmpty
                           ? null
-                          : () {
-                              store.deleteRoom(room.id);
-                              Navigator.pop(dialogCtx);
-                              _snack('Room deleted');
+                          : () async {
+                              try {
+                                final ok = await store.deleteRoom(room.id);
+                                if (!dialogCtx.mounted) return;
+                                if (!ok) {
+                                  _snack('Room still has students.');
+                                  return;
+                                }
+                                Navigator.pop(dialogCtx);
+                                _snack('Room deleted');
+                              } catch (e) {
+                                _snack('Could not delete room: $e');
+                              }
                             },
                       child: Text(
                         'Delete Room',
@@ -440,14 +491,47 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
+          if (store.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (store.error != null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.error,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Could not load data:\n${store.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: store.start,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           final rooms = _filtered;
 
           return Column(
             children: [
-              const AppHeader(
+              AppHeader(
                 title: 'Rooms',
                 subtitle: 'See which student is living in which room',
-                userName: 'Owner',
+                userName: store.ownerName,
               ),
               Expanded(
                 child: SingleChildScrollView(
@@ -655,7 +739,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                 child: LinearProgressIndicator(
                   value: room.capacity == 0
                       ? 0
-                      : occupants.length / room.capacity,
+                      : (occupants.length / room.capacity).clamp(0.0, 1.0),
                   minHeight: 8,
                   backgroundColor: AppColors.background,
                   color: color,

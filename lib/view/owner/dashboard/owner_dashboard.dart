@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../models/student_model.dart';
 
 class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({super.key});
@@ -21,6 +22,39 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
+          if (store.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (store.error != null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.error,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Could not load data:\n${store.error}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: store.start,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           final statistics = [
             {
               'title': 'Total Students',
@@ -50,10 +84,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
           return Column(
             children: [
-              const AppHeader(
+              AppHeader(
                 title: 'Owner Dashboard',
                 subtitle: 'Monitor your hostel performance and activities',
-                userName: 'Owner',
+                userName: store.ownerName,
               ),
               Expanded(
                 child: SingleChildScrollView(
@@ -125,27 +159,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      _activityItem(
-                        Icons.person_add_alt_1_outlined,
-                        'New student registered',
-                        'Kashif Mallah joined the hostel',
-                        'Today',
-                        AppColors.primary,
-                      ),
-                      _activityItem(
-                        Icons.payments_outlined,
-                        'Payment received',
-                        'Rs. 12,000 payment received',
-                        'Yesterday',
-                        AppColors.success,
-                      ),
-                      _activityItem(
-                        Icons.report_problem_outlined,
-                        'New complaint submitted',
-                        'Room maintenance complaint',
-                        '2 days ago',
-                        AppColors.warning,
-                      ),
+                      ..._buildRecentActivities(),
                     ],
                   ),
                 ),
@@ -155,6 +169,57 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         },
       ),
     );
+  }
+
+  // ---------- Recent activities (built from real students) ----------
+  List<Widget> _buildRecentActivities() {
+    final recent = List<Student>.from(store.students)
+      ..sort((a, b) => b.joinDate.compareTo(a.joinDate));
+    final latest = recent.take(5).toList();
+
+    if (latest.isEmpty) {
+      return [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Text(
+            'No activity yet. Add students and rooms to see updates here.',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+      ];
+    }
+
+    return latest.map((s) {
+      final room = store.roomById(s.roomId);
+      final where = room == null
+          ? 'not assigned to a room yet'
+          : 'assigned to Room ${room.number}';
+      return _activityItem(
+        Icons.person_add_alt_1_outlined,
+        'New student registered',
+        '${s.fullName} joined the hostel, $where',
+        _timeAgo(s.joinDate),
+        AppColors.primary,
+      );
+    }).toList();
+  }
+
+  String _timeAgo(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(date.year, date.month, date.day);
+    final days = today.difference(day).inDays;
+
+    if (days <= 0) return 'Today';
+    if (days == 1) return 'Yesterday';
+    if (days < 7) return '$days days ago';
+    return formatDate(date);
   }
 
   Widget _buildWelcomeCard() {
@@ -167,19 +232,19 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Welcome, Hostel Owner!',
-            style: TextStyle(
+            'Welcome, ${store.ownerName}!',
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 23,
               fontWeight: FontWeight.bold,
             ),
           ),
-          SizedBox(height: 10),
-          Text(
+          const SizedBox(height: 10),
+          const Text(
             'Here is an overview of your hostel business.',
             style: TextStyle(color: Colors.white70, fontSize: 14),
           ),
@@ -223,7 +288,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
-              value: store.occupancyRate,
+              value: store.occupancyRate.clamp(0.0, 1.0),
               minHeight: 12,
               backgroundColor: AppColors.background,
               color: AppColors.primary,

@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/room_model.dart';
@@ -31,20 +35,174 @@ String formatRs(int value) {
   return 'Rs. $b';
 }
 
-/// In-memory data for the owner's OWN hostel (no backend yet).
-/// Later you can replace the bodies of these methods with Firestore calls.
 class HostelStore extends ChangeNotifier {
-  HostelStore._() {
-    _seed();
-  }
-
+  HostelStore._();
   static final HostelStore instance = HostelStore._();
+
+  final _db = FirebaseFirestore.instance;
+  final List<StreamSubscription> _subs = [];
 
   final List<Room> rooms = [];
   final List<Student> students = [];
-  int _idCounter = 0;
 
-  String _newId(String prefix) => '$prefix${++_idCounter}';
+  bool isLoading = true;
+  String? error;
+
+  String ownerName = 'Owner';
+  String? hostelId;
+  String hostelName = ''; // Added this so the dashboard can read the real name
+
+  bool _roomsLoaded = false;
+  bool _studentsLoaded = false;
+
+  // ---------- Start / stop ----------
+  Future<void> start() async {
+    await stop();
+    isLoading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) throw 'Not logged in';
+
+      // 1) Read users/{uid}
+      final userDoc = await _db.collection('users').doc(uid).get();
+      final userData = userDoc.data();
+
+      // Look for 'full_name' (your schema) or 'name'
+      ownerName =
+          (userData?['full_name'] as String?) ??
+          (userData?['name'] as String?) ??
+          'Owner';
+
+      // Look for 'hostel_id'
+      final fromUser = userData?['hostel_id'] ?? userData?['hostelId'];
+      hostelId = (fromUser is String && fromUser.isNotEmpty) ? fromUser : null;
+
+      // 2) Fallback: If hostel_id wasn't on the user doc, query the hostels collection
+      if (hostelId == null) {
+        final h = await _db
+            .collection('hostels')
+            .where('owner_id', isEqualTo: uid) // Match 'owner_id'
+            .limit(1)
+            .get();
+
+        if (h.docs.isNotEmpty) {
+          hostelId = h.docs.first.id;
+          final hd = h.docs.first.data();
+          hostelName = (hd['hostel_name'] ?? '')
+              .toString(); // Match 'hostel_name'
+        }
+      }
+
+      if (hostelId == null) {
+        throw 'No hostel assigned to this owner';
+      }
+
+      // 3) Fetch hostel doc to fill hostelName (if we didn't get it in the fallback)
+      if (hostelName.isEmpty) {
+        final hostelDoc = await _db.collection('hostels').doc(hostelId).get();
+        final hd = hostelDoc.data();
+        hostelName = (hd?['hostel_name'] ?? '').toString();
+      }
+
+      print("DEBUG: Found Hostel -> ID: $hostelId, Name: $hostelName");
+
+      // 4) Live rooms stream
+      _subs.add(
+        _db
+            .collection('rooms')
+            .where('hostelId', isEqualTo: hostelId)
+            .snapshots()
+            .listen((snap) {
+              rooms
+                ..clear()
+                ..addAll(snap.docs.map(_roomFromDoc));
+              rooms.sort((a, b) => a.number.compareTo(b.number));
+              _roomsLoaded = true;
+              _doneLoading();
+            }, onError: _onError),
+      );
+
+      // 5) Live students stream
+      _subs.add(
+        _db
+            .collection('students')
+            .where('hostelId', isEqualTo: hostelId)
+            .snapshots()
+            .listen((snap) {
+              students
+                ..clear()
+                ..addAll(snap.docs.map(_studentFromDoc));
+              _studentsLoaded = true;
+              _doneLoading();
+            }, onError: _onError),
+      );
+    } catch (e) {
+      print("DEBUG ERROR: $e");
+      _onError(e);
+    }
+  }
+
+  Future<void> stop() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    rooms.clear();
+    students.clear();
+    _roomsLoaded = false;
+    _studentsLoaded = false;
+    hostelId = null;
+    hostelName = '';
+  }
+
+  void _doneLoading() {
+    if (_roomsLoaded && _studentsLoaded) isLoading = false;
+    notifyListeners();
+  }
+
+  void _onError(Object e) {
+    error = e.toString();
+    isLoading = false;
+    notifyListeners();
+  }
+
+  // ---------- Doc -> model ----------
+  Room _roomFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    return Room(
+      id: d.id,
+      number: (m['number'] ?? '').toString(),
+      floor: _toInt(m['floor']),
+      capacity: _toInt(m['capacity']),
+      rentPerBed: _toInt(m['rentPerBed']),
+    );
+  }
+
+  Student _studentFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    final joined = m['joinDate'];
+    final rid = m['roomId'];
+    return Student(
+      id: d.id,
+      firstName: (m['firstName'] ?? '').toString(),
+      surname: (m['surname'] ?? '').toString(),
+      fatherName: (m['fatherName'] ?? '').toString(),
+      contact: (m['contact'] ?? '').toString(),
+      cnic: (m['cnic'] ?? '').toString(),
+      address: (m['address'] ?? '').toString(),
+      roomId: (rid is String && rid.isNotEmpty) ? rid : null,
+      joinDate: joined is Timestamp ? joined.toDate() : DateTime.now(),
+    );
+  }
+
+  int _toInt(dynamic v) {
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v.trim()) ?? 0;
+    return 0;
+  }
 
   // ---------- Lookups ----------
   Room? roomById(String? id) {
@@ -66,15 +224,11 @@ class HostelStore extends ChangeNotifier {
   List<Student> get unassignedStudents =>
       students.where((s) => s.roomId == null).toList();
 
-  // ---------- Numbers for dashboard ----------
+  // ---------- Dashboard numbers ----------
   int get totalBeds => rooms.fold(0, (sum, r) => sum + r.capacity);
-
   int get occupiedBeds => students.where((s) => s.roomId != null).length;
-
   int get availableBeds => totalBeds - occupiedBeds;
-
   int get fullRooms => rooms.where((r) => freeBeds(r) <= 0).length;
-
   double get occupancyRate => totalBeds == 0 ? 0 : occupiedBeds / totalBeds;
 
   int get monthlyRevenue {
@@ -87,8 +241,7 @@ class HostelStore extends ChangeNotifier {
   }
 
   // ---------- Actions ----------
-  /// Returns false if the chosen room is already full.
-  bool addStudent({
+  Future<bool> addStudent({
     required String firstName,
     required String surname,
     required String fatherName,
@@ -96,30 +249,26 @@ class HostelStore extends ChangeNotifier {
     String cnic = '',
     String address = '',
     String? roomId,
-  }) {
+  }) async {
     if (roomId != null) {
       final room = roomById(roomId);
       if (room == null || freeBeds(room) <= 0) return false;
     }
-    students.add(
-      Student(
-        id: _newId('s'),
-        firstName: firstName,
-        surname: surname,
-        fatherName: fatherName,
-        contact: contact,
-        cnic: cnic,
-        address: address,
-        roomId: roomId,
-      ),
-    );
-    notifyListeners();
+    await _db.collection('students').add({
+      'hostelId': hostelId,
+      'firstName': firstName,
+      'surname': surname,
+      'fatherName': fatherName,
+      'contact': contact,
+      'cnic': cnic,
+      'address': address,
+      'roomId': roomId,
+      'joinDate': Timestamp.now(),
+    });
     return true;
   }
 
-  /// Move a student to another room, or pass null to unassign.
-  /// Returns false if the new room is full.
-  bool assignRoom(String studentId, String? roomId) {
+  Future<bool> assignRoom(String studentId, String? roomId) async {
     final index = students.indexWhere((s) => s.id == studentId);
     if (index == -1) return false;
     final student = students[index];
@@ -128,220 +277,37 @@ class HostelStore extends ChangeNotifier {
       final room = roomById(roomId);
       if (room == null || freeBeds(room) <= 0) return false;
     }
-    student.roomId = roomId;
-    notifyListeners();
+    await _db.collection('students').doc(studentId).update({'roomId': roomId});
     return true;
   }
 
-  void removeStudent(String studentId) {
-    students.removeWhere((s) => s.id == studentId);
-    notifyListeners();
+  Future<void> removeStudent(String studentId) async {
+    await _db.collection('students').doc(studentId).delete();
   }
 
-  /// Returns false if a room with this number already exists.
-  bool addRoom({
+  Future<bool> addRoom({
     required String number,
     required int floor,
     required int capacity,
     required int rentPerBed,
-  }) {
+  }) async {
     final exists = rooms.any(
-      (r) => r.number.toLowerCase() == number.toLowerCase(),
+      (r) => r.number.toLowerCase() == number.trim().toLowerCase(),
     );
     if (exists) return false;
-    rooms.add(
-      Room(
-        id: _newId('r'),
-        number: number,
-        floor: floor,
-        capacity: capacity,
-        rentPerBed: rentPerBed,
-      ),
-    );
-    notifyListeners();
+    await _db.collection('rooms').add({
+      'hostelId': hostelId,
+      'number': number.trim(),
+      'floor': floor,
+      'capacity': capacity,
+      'rentPerBed': rentPerBed,
+    });
     return true;
   }
 
-  /// Returns false if students are still living in the room.
-  bool deleteRoom(String roomId) {
+  Future<bool> deleteRoom(String roomId) async {
     if (occupantsOf(roomId).isNotEmpty) return false;
-    rooms.removeWhere((r) => r.id == roomId);
-    notifyListeners();
+    await _db.collection('rooms').doc(roomId).delete();
     return true;
-  }
-
-  // ---------- Demo data ----------
-  void _seed() {
-    final r101 = Room(
-      id: _newId('r'),
-      number: '101',
-      floor: 1,
-      capacity: 2,
-      rentPerBed: 8000,
-    );
-    final r102 = Room(
-      id: _newId('r'),
-      number: '102',
-      floor: 1,
-      capacity: 3,
-      rentPerBed: 6500,
-    );
-    final r103 = Room(
-      id: _newId('r'),
-      number: '103',
-      floor: 1,
-      capacity: 4,
-      rentPerBed: 5000,
-    );
-    final r104 = Room(
-      id: _newId('r'),
-      number: '104',
-      floor: 1,
-      capacity: 2,
-      rentPerBed: 8000,
-    );
-    final r201 = Room(
-      id: _newId('r'),
-      number: '201',
-      floor: 2,
-      capacity: 3,
-      rentPerBed: 6500,
-    );
-    final r202 = Room(
-      id: _newId('r'),
-      number: '202',
-      floor: 2,
-      capacity: 4,
-      rentPerBed: 5000,
-    );
-    final r203 = Room(
-      id: _newId('r'),
-      number: '203',
-      floor: 2,
-      capacity: 2,
-      rentPerBed: 8000,
-    );
-    final r204 = Room(
-      id: _newId('r'),
-      number: '204',
-      floor: 2,
-      capacity: 4,
-      rentPerBed: 5000,
-    );
-    rooms.addAll([r101, r102, r103, r104, r201, r202, r203, r204]);
-
-    Student s(
-      String first,
-      String last,
-      String father,
-      String phone,
-      String address,
-      Room? room,
-      DateTime joined,
-    ) {
-      return Student(
-        id: _newId('s'),
-        firstName: first,
-        surname: last,
-        fatherName: father,
-        contact: phone,
-        address: address,
-        roomId: room?.id,
-        joinDate: joined,
-      );
-    }
-
-    students.addAll([
-      s(
-        'Ali',
-        'Raza',
-        'Muhammad Hanif',
-        '0300-1234567',
-        'Hyderabad',
-        r101,
-        DateTime(2026, 8, 10),
-      ),
-      s(
-        'Hamza',
-        'Khan',
-        'Abdul Qadir',
-        '0311-2345678',
-        'Larkana',
-        r101,
-        DateTime(2026, 8, 12),
-      ),
-      s(
-        'Usman',
-        'Memon',
-        'Ghulam Mustafa',
-        '0321-3456789',
-        'Karachi',
-        r102,
-        DateTime(2026, 8, 15),
-      ),
-      s(
-        'Bilal',
-        'Soomro',
-        'Ali Nawaz',
-        '0333-4567890',
-        'Dadu',
-        r102,
-        DateTime(2026, 9, 1),
-      ),
-      s(
-        'Saad',
-        'Shaikh',
-        'Imtiaz Shaikh',
-        '0345-5678901',
-        'Sukkur',
-        r102,
-        DateTime(2026, 9, 3),
-      ),
-      s(
-        'Zain',
-        'Abbasi',
-        'Noor Muhammad',
-        '0301-6789012',
-        'Jamshoro',
-        r103,
-        DateTime(2026, 9, 5),
-      ),
-      s(
-        'Hassan',
-        'Jatoi',
-        'Rasool Bux',
-        '0312-7890123',
-        'Nawabshah',
-        r103,
-        DateTime(2026, 9, 9),
-      ),
-      s(
-        'Danish',
-        'Channa',
-        'Mir Hassan',
-        '0322-8901234',
-        'Mirpurkhas',
-        r201,
-        DateTime(2026, 10, 2),
-      ),
-      s(
-        'Farhan',
-        'Lashari',
-        'Abdul Karim',
-        '0334-9012345',
-        'Thatta',
-        r201,
-        DateTime(2026, 10, 7),
-      ),
-      s(
-        'Kashif',
-        'Mallah',
-        'Allah Dino',
-        '0346-0123456',
-        'Badin',
-        null,
-        DateTime(2026, 11, 20),
-      ),
-    ]);
   }
 }

@@ -33,7 +33,7 @@ class AppRoutes {
     GetPage(name: admins, page: () => const AdminsScreen()),
     GetPage(name: adminDashboard, page: () => const AdminDashboard()),
     GetPage(name: superAdminLayout, page: () => const SuperAdminLayout()),
-    GetPage(name: ownerDashboard, page: () => const OwnerDashboard()),
+    GetPage(name: ownerDashboard, page: () => const OwnerLayout()),
     GetPage(name: ownerLayout, page: () => const OwnerLayout()),
     GetPage(name: ownerDashboard, page: () => const OwnerDashboard()),
     GetPage(name: ownerLayout, page: () => const OwnerLayout()),
