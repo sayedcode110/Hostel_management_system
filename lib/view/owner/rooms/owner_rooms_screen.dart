@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/custom_textfield.dart';
 import '../../../models/room_model.dart';
@@ -34,6 +35,32 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
     }).toList();
   }
 
+  RoundedRectangleBorder get _dialogShape =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+
+  InputDecoration _dropdownDecoration({IconData? icon}) {
+    return InputDecoration(
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      prefixIcon: icon == null ? null : Icon(icon),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+    );
+  }
+
+  ButtonStyle get _primaryButton => ElevatedButton.styleFrom(
+    backgroundColor: AppColors.primary,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  );
+
   // ------------------------------------------------------------------
   // Add room
   // ------------------------------------------------------------------
@@ -52,7 +79,14 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
           builder: (ctx, setDialogState) {
             return AlertDialog(
               backgroundColor: AppColors.surface,
-              title: const Text('Add New Room'),
+              shape: _dialogShape,
+              title: const Text(
+                'Add New Room',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               content: SizedBox(
                 width: 460,
                 child: SingleChildScrollView(
@@ -98,16 +132,8 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                       DropdownButtonFormField<int>(
                         initialValue: capacity,
                         isExpanded: true,
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: AppColors.background,
-                          prefixIcon: const Icon(Icons.bed_outlined),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColors.border,
-                            ),
-                          ),
+                        decoration: _dropdownDecoration(
+                          icon: Icons.bed_outlined,
                         ),
                         items: [1, 2, 3, 4, 5, 6]
                             .map(
@@ -154,10 +180,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: _primaryButton,
                   onPressed: saving
                       ? null
                       : () async {
@@ -252,8 +275,13 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
 
                 return AlertDialog(
                   backgroundColor: AppColors.surface,
+                  shape: _dialogShape,
                   title: Text(
                     'Room ${room.number}  •  Floor ${room.floor}  •  ${room.typeLabel}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                   content: SizedBox(
                     width: 500,
@@ -298,7 +326,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: AppColors.background,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: AppColors.border),
                                 ),
                                 child: Row(
@@ -317,6 +345,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                             s.fullName,
                                             style: const TextStyle(
                                               fontWeight: FontWeight.w600,
+                                              color: AppColors.textPrimary,
                                             ),
                                           ),
                                           Text(
@@ -363,7 +392,10 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                           else ...[
                             const Text(
                               'Add a student to this room',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Row(
@@ -373,16 +405,7 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                     initialValue: selectedStudentId,
                                     isExpanded: true,
                                     hint: const Text('Select student'),
-                                    decoration: InputDecoration(
-                                      filled: true,
-                                      fillColor: AppColors.background,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: const BorderSide(
-                                          color: AppColors.border,
-                                        ),
-                                      ),
-                                    ),
+                                    decoration: _dropdownDecoration(),
                                     items: unassigned
                                         .map(
                                           (s) => DropdownMenuItem<String>(
@@ -403,12 +426,12 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                 ),
                                 const SizedBox(width: 10),
                                 ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 18,
+                                  style: _primaryButton.copyWith(
+                                    padding: const WidgetStatePropertyAll(
+                                      EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 18,
+                                      ),
                                     ),
                                   ),
                                   onPressed: selectedStudentId == null
@@ -539,70 +562,78 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 16,
-                        children: [
-                          _summaryChip(
-                            'Total Rooms',
-                            '${store.rooms.length}',
-                            Icons.meeting_room_outlined,
-                            const Color(0xFF7C3AED),
-                          ),
-                          _summaryChip(
-                            'Full Rooms',
-                            '${store.fullRooms}',
-                            Icons.block_outlined,
-                            AppColors.error,
-                          ),
-                          _summaryChip(
-                            'Beds Available',
-                            '${store.availableBeds}',
-                            Icons.bed_outlined,
-                            AppColors.success,
-                          ),
-                          _summaryChip(
-                            'Occupancy',
+                      HeroBanner(
+                        eyebrow: 'Room management',
+                        title: 'Rooms',
+                        subtitle: 'See which student is living in which room',
+                        stats: [
+                          HeroStat('${store.rooms.length}', 'Total'),
+                          HeroStat('${store.fullRooms}', 'Full'),
+                          HeroStat('${store.availableBeds}', 'Beds free'),
+                          HeroStat(
                             '${(store.occupancyRate * 100).round()}%',
-                            Icons.pie_chart_outline,
-                            AppColors.primary,
+                            'Occupancy',
                           ),
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          for (final label in const [
-                            'All',
-                            'Available',
-                            'Full',
-                          ])
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: filter == label,
-                              onSelected: (_) => setState(() => filter = label),
-                            ),
-                          const SizedBox(width: 8),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 18,
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: AppDecor.card(radius: 18),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (final label in const [
+                              'All',
+                              'Available',
+                              'Full',
+                            ])
+                              ChoiceChip(
+                                label: Text(label),
+                                selected: filter == label,
+                                selectedColor: AppColors.primary,
+                                backgroundColor: AppColors.surface,
+                                showCheckmark: false,
+                                labelStyle: TextStyle(
+                                  color: filter == label
+                                      ? Colors.white
+                                      : AppColors.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                side: BorderSide(
+                                  color: filter == label
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => filter = label),
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 18,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
+                              onPressed: _showAddRoomDialog,
+                              icon: const Icon(Icons.add),
+                              label: const Text('Add Room'),
                             ),
-                            onPressed: _showAddRoomDialog,
-                            icon: const Icon(Icons.add),
-                            label: const Text('Add Room'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 22),
                       if (rooms.isEmpty)
@@ -656,198 +687,154 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
 
     return SizedBox(
       width: width,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _showManageDialog(room),
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    height: 46,
-                    width: 46,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _showManageDialog(room),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: AppDecor.card(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      height: 46,
+                      width: 46,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.meeting_room_outlined,
+                        color: AppColors.primary,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.meeting_room_outlined,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Room ${room.number}',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'Floor ${room.floor}  •  ${room.typeLabel}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  StatusBadge(
-                    label: isFull ? 'Full' : '$free free',
-                    color: color,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${occupants.length}/${room.capacity} beds occupied',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  Text(
-                    '${formatRs(room.rentPerBed)}/bed',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: LinearProgressIndicator(
-                  value: room.capacity == 0
-                      ? 0
-                      : (occupants.length / room.capacity).clamp(0.0, 1.0),
-                  minHeight: 8,
-                  backgroundColor: AppColors.background,
-                  color: color,
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (occupants.isEmpty)
-                const Text(
-                  'No students assigned',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                )
-              else
-                ...occupants.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.person_outline,
-                          size: 18,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s.fullName,
-                            overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Room ${room.number}',
                             style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                        ),
-                        Text(
-                          s.contact,
-                          style: const TextStyle(
-                            fontSize: 12,
+                          Text(
+                            'Floor ${room.floor}  •  ${room.typeLabel}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    StatusBadge(
+                      label: isFull ? 'Full' : '$free free',
+                      color: color,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${occupants.length}/${room.capacity} beds occupied',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      '${formatRs(room.rentPerBed)}/bed',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: LinearProgressIndicator(
+                    value: room.capacity == 0
+                        ? 0
+                        : (occupants.length / room.capacity).clamp(0.0, 1.0),
+                    minHeight: 8,
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (occupants.isEmpty)
+                  const Text(
+                    'No students assigned',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  )
+                else
+                  ...occupants.map(
+                    (s) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.person_outline,
+                            size: 18,
                             color: AppColors.textSecondary,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              s.fullName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            s.contact,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Tap to manage  →',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-              const SizedBox(height: 8),
-              const Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Tap to manage',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _summaryChip(String title, String value, IconData icon, Color color) {
-    return Container(
-      width: 220,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            height: 46,
-            width: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color),
-          ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

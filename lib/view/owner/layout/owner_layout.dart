@@ -5,6 +5,7 @@ import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_sidebar.dart';
 import '../dashboard/owner_dashboard.dart';
+import '../dashboard/owner_payments_screen.dart';
 import '../dashboard/owner_reports_screen.dart';
 import '../hostel_info/hostel_info_screen.dart';
 import '../rooms/owner_rooms_screen.dart';
@@ -28,6 +29,7 @@ class _OwnerLayoutState extends State<OwnerLayout> {
     'Hostel Information',
     'Students',
     'Rooms',
+    'Payments',
     'Reports',
   ];
 
@@ -36,6 +38,7 @@ class _OwnerLayoutState extends State<OwnerLayout> {
     Icons.apartment_outlined,
     Icons.people_outline,
     Icons.meeting_room_outlined,
+    Icons.payments_outlined,
     Icons.bar_chart_outlined,
   ];
 
@@ -45,6 +48,7 @@ class _OwnerLayoutState extends State<OwnerLayout> {
     HostelInfoScreen(),
     OwnerStudentsScreen(),
     OwnerRoomsScreen(),
+    OwnerPaymentsScreen(),
     OwnerReportsScreen(),
   ];
 
@@ -82,7 +86,7 @@ class _OwnerLayoutState extends State<OwnerLayout> {
           ListenableBuilder(
             listenable: store,
             builder: (context, _) => AppSidebar(
-              appName: 'HMS',
+              appName: 'Hostel Manager',
               userName: store.ownerName,
               userRole: 'Owner',
               items: sidebarItems,

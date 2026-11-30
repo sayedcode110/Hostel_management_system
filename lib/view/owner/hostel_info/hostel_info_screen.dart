@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_textfield.dart';
 
@@ -13,39 +15,18 @@ class HostelInfoScreen extends StatefulWidget {
 }
 
 class _HostelInfoScreenState extends State<HostelInfoScreen> {
+  final HostelStore store = HostelStore.instance;
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController nameController = TextEditingController(
-    text: 'Al Madina Boys Hostel',
-  );
-
-  final TextEditingController addressController = TextEditingController(
-    text: 'Qasimabad, Hyderabad, Sindh',
-  );
-
-  final TextEditingController phoneController = TextEditingController(
-    text: '+92 300 1234567',
-  );
-
-  final TextEditingController emailController = TextEditingController(
-    text: 'info@almadinahostel.com',
-  );
-
-  final TextEditingController floorsController = TextEditingController(
-    text: '4',
-  );
-
-  final TextEditingController roomsController = TextEditingController(
-    text: '120',
-  );
-
-  final TextEditingController descriptionController = TextEditingController(
-    text: 'A comfortable and secure hostel providing quality accommodation for students.',
-  );
+  late TextEditingController nameController;
+  late TextEditingController addressController;
+  late TextEditingController phoneController;
+  late TextEditingController descriptionController;
 
   bool isEditing = false;
+  bool isSaving = false;
 
-  final List<String> facilities = [
+  final List<String> availableFacilities = [
     'Wi-Fi',
     'Mess',
     'Laundry',
@@ -56,169 +37,162 @@ class _HostelInfoScreenState extends State<HostelInfoScreen> {
     'Study Room',
   ];
 
-  final Set<String> selectedFacilities = {
-    'Wi-Fi',
-    'Mess',
-    'Laundry',
-    '24/7 Security',
-    'CCTV Cameras',
-  };
+  final Set<String> selectedFacilities = {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialize controllers with real data from Store
+    nameController = TextEditingController(text: store.hostelName);
+    addressController = TextEditingController(text: store.hostelAddress);
+    phoneController = TextEditingController(text: store.hostelPhone);
+    descriptionController = TextEditingController(
+      text: store.hostelDescription,
+    );
+    selectedFacilities.addAll(store.hostelFacilities);
+  }
 
   @override
   void dispose() {
     nameController.dispose();
     addressController.dispose();
     phoneController.dispose();
-    emailController.dispose();
-    floorsController.dispose();
-    roomsController.dispose();
     descriptionController.dispose();
     super.dispose();
   }
 
-  void saveInformation() {
+  Future<void> saveInformation() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      isEditing = false;
-    });
+    setState(() => isSaving = true);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Hostel information updated successfully'),
-        backgroundColor: AppColors.success,
-      ),
-    );
+    try {
+      await store.updateHostelInfo(
+        name: nameController.text.trim(),
+        address: addressController.text.trim(),
+        phone: phoneController.text.trim(),
+        description: descriptionController.text.trim(),
+        facilities: selectedFacilities.toList(),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        isEditing = false;
+        isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Hostel info updated in database!'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error updating: $e')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          const AppHeader(
-            title: 'Hostel Information',
-            subtitle: 'View and manage your hostel details',
-            userName: 'Owner',
-          ),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          if (store.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildTopSection(),
+          return Column(
+            children: [
+              AppHeader(
+                title: 'Hostel Information',
+                subtitle: 'View and manage your hostel details',
+                userName: store.ownerName,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildTopSection(),
+                        const SizedBox(height: 25),
+                        _buildHostelDetails(),
+                        const SizedBox(height: 22),
+                        _buildContactDetails(),
+                        const SizedBox(height: 22),
+                        _buildFacilities(),
+                        const SizedBox(height: 22),
+                        _buildDescription(),
+                        const SizedBox(height: 28),
 
-                    const SizedBox(height: 25),
-
-                    _buildHostelDetails(),
-
-                    const SizedBox(height: 22),
-
-                    _buildContactDetails(),
-
-                    const SizedBox(height: 22),
-
-                    _buildCapacityDetails(),
-
-                    const SizedBox(height: 22),
-
-                    _buildFacilities(),
-
-                    const SizedBox(height: 22),
-
-                    _buildDescription(),
-
-                    const SizedBox(height: 28),
-
-                    if (isEditing)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: CustomButton(
-                              title: 'Cancel',
-                              onPressed: () {
-                                setState(() {
-                                  isEditing = false;
-                                });
-                              },
-                              height: 48,
-                            ),
+                        if (isSaving)
+                          const Center(child: CircularProgressIndicator())
+                        else if (isEditing)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CustomButton(
+                                  title: 'Cancel',
+                                  onPressed: () {
+                                    setState(() => isEditing = false);
+                                    // Reset to store values
+                                    nameController.text = store.hostelName;
+                                    addressController.text =
+                                        store.hostelAddress;
+                                    phoneController.text = store.hostelPhone;
+                                    descriptionController.text =
+                                        store.hostelDescription;
+                                    selectedFacilities.clear();
+                                    selectedFacilities.addAll(
+                                      store.hostelFacilities,
+                                    );
+                                  },
+                                  height: 48,
+                                ),
+                              ),
+                              const SizedBox(width: 15),
+                              Expanded(
+                                child: CustomButton(
+                                  title: 'Save Changes',
+                                  icon: Icons.save_outlined,
+                                  onPressed: saveInformation,
+                                  height: 48,
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          CustomButton(
+                            title: 'Edit Hostel Information',
+                            icon: Icons.edit_outlined,
+                            onPressed: () => setState(() => isEditing = true),
+                            height: 50,
                           ),
-                          const SizedBox(width: 15),
-                          Expanded(
-                            child: CustomButton(
-                              title: 'Save Changes',
-                              icon: Icons.save_outlined,
-                              onPressed: saveInformation,
-                              height: 48,
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      CustomButton(
-                        title: 'Edit Hostel Information',
-                        icon: Icons.edit_outlined,
-                        onPressed: () {
-                          setState(() {
-                            isEditing = true;
-                          });
-                        },
-                        height: 50,
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildTopSection() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Row(
-        children: [
-          CircleAvatar(
-            radius: 35,
-            backgroundColor: Colors.white24,
-            child: Icon(Icons.apartment, color: Colors.white, size: 36),
-          ),
-          SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Hostel Profile',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 7),
-                Text(
-                  'Manage your hostel profile and facilities',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return HeroBanner(
+      eyebrow: 'Hostel profile',
+      title: store.hostelName.isNotEmpty ? store.hostelName : 'Hostel Profile',
+      subtitle: 'Manage your hostel profile and facilities',
+      stats: [HeroStat('${store.hostelFacilities.length}', 'Facilities')],
     );
   }
 
@@ -229,19 +203,22 @@ class _HostelInfoScreenState extends State<HostelInfoScreen> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: AppColors.primary),
-              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: AppColors.primary, size: 20),
+              ),
+              const SizedBox(width: 12),
               Text(
                 title,
                 style: const TextStyle(
@@ -286,48 +263,15 @@ class _HostelInfoScreenState extends State<HostelInfoScreen> {
         children: [
           _field('Phone Number', phoneController, Icons.phone_outlined),
           const SizedBox(height: 16),
-          _field('Email Address', emailController, Icons.email_outlined),
+          // Read-only Owner Email (not editable here)
+          IgnorePointer(
+            child: _field(
+              'Owner Email',
+              TextEditingController(text: store.ownerEmail),
+              Icons.email_outlined,
+            ),
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCapacityDetails() {
-    return _buildSection(
-      title: 'Hostel Capacity',
-      icon: Icons.meeting_room_outlined,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth > 500;
-
-          final floors = _field(
-            'Total Floors',
-            floorsController,
-            Icons.layers_outlined,
-            keyboardType: TextInputType.number,
-          );
-
-          final rooms = _field(
-            'Total Rooms',
-            roomsController,
-            Icons.door_front_door_outlined,
-            keyboardType: TextInputType.number,
-          );
-
-          if (!isWide) {
-            return Column(
-              children: [floors, const SizedBox(height: 16), rooms],
-            );
-          }
-
-          return Row(
-            children: [
-              Expanded(child: floors),
-              const SizedBox(width: 18),
-              Expanded(child: rooms),
-            ],
-          );
-        },
       ),
     );
   }
@@ -339,7 +283,7 @@ class _HostelInfoScreenState extends State<HostelInfoScreen> {
       child: Wrap(
         spacing: 10,
         runSpacing: 10,
-        children: facilities.map((facility) {
+        children: availableFacilities.map((facility) {
           final selected = selectedFacilities.contains(facility);
 
           return FilterChip(
@@ -357,8 +301,19 @@ class _HostelInfoScreenState extends State<HostelInfoScreen> {
                     });
                   }
                 : null,
+            backgroundColor: AppColors.background,
             selectedColor: AppColors.primary.withValues(alpha: 0.12),
             checkmarkColor: AppColors.primary,
+            labelStyle: TextStyle(
+              color: selected ? AppColors.primary : AppColors.textPrimary,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+            side: BorderSide(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           );
         }).toList(),
       ),

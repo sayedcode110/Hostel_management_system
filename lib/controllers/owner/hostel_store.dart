@@ -48,9 +48,16 @@ class HostelStore extends ChangeNotifier {
   bool isLoading = true;
   String? error;
 
-  String ownerName = 'Owner';
+  String ownerName = '';
   String? hostelId;
-  String hostelName = ''; // Added this so the dashboard can read the real name
+
+  // Expanded Hostel Details
+  String hostelName = '';
+  String hostelAddress = '';
+  String ownerEmail = '';
+  String hostelPhone = '';
+  String hostelDescription = '';
+  List<String> hostelFacilities = [];
 
   bool _roomsLoaded = false;
   bool _studentsLoaded = false;
@@ -70,44 +77,51 @@ class HostelStore extends ChangeNotifier {
       final userDoc = await _db.collection('users').doc(uid).get();
       final userData = userDoc.data();
 
-      // Look for 'full_name' (your schema) or 'name'
+      // FIX: Look for 'full_name' AND 'full name' (with space)
       ownerName =
           (userData?['full_name'] as String?) ??
+          (userData?['full name'] as String?) ??
           (userData?['name'] as String?) ??
-          'Owner';
+          '';
 
-      // Look for 'hostel_id'
       final fromUser = userData?['hostel_id'] ?? userData?['hostelId'];
       hostelId = (fromUser is String && fromUser.isNotEmpty) ? fromUser : null;
 
-      // 2) Fallback: If hostel_id wasn't on the user doc, query the hostels collection
+      // 2) Fallback
       if (hostelId == null) {
         final h = await _db
             .collection('hostels')
-            .where('owner_id', isEqualTo: uid) // Match 'owner_id'
+            .where('owner_id', isEqualTo: uid)
             .limit(1)
             .get();
-
         if (h.docs.isNotEmpty) {
           hostelId = h.docs.first.id;
-          final hd = h.docs.first.data();
-          hostelName = (hd['hostel_name'] ?? '')
-              .toString(); // Match 'hostel_name'
         }
       }
 
-      if (hostelId == null) {
-        throw 'No hostel assigned to this owner';
+      if (hostelId == null) throw 'No hostel assigned to this owner';
+
+      // 3) Fetch full hostel doc
+      final hostelDoc = await _db.collection('hostels').doc(hostelId).get();
+      final hd = hostelDoc.data();
+      if (hd != null) {
+        // FIX: Look for 'hostel_name' AND 'hostel name' (with space)
+        hostelName =
+            (hd['hostel_name'] as String?) ??
+            (hd['hostel name'] as String?) ??
+            (hd['name'] as String?) ??
+            'My Hostel';
+
+        hostelAddress = (hd['address'] ?? '').toString();
+        ownerEmail = (hd['owner_email'] ?? hd['email'] ?? '').toString();
+        hostelPhone = (hd['phone'] ?? '').toString();
+        hostelDescription = (hd['description'] ?? '').toString();
+        hostelFacilities = List<String>.from(hd['facilities'] ?? []);
       }
 
-      // 3) Fetch hostel doc to fill hostelName (if we didn't get it in the fallback)
-      if (hostelName.isEmpty) {
-        final hostelDoc = await _db.collection('hostels').doc(hostelId).get();
-        final hd = hostelDoc.data();
-        hostelName = (hd?['hostel_name'] ?? '').toString();
-      }
-
-      print("DEBUG: Found Hostel -> ID: $hostelId, Name: $hostelName");
+      print(
+        "DEBUG: Found Hostel -> ID: $hostelId, Name: $hostelName, Owner: $ownerName",
+      );
 
       // 4) Live rooms stream
       _subs.add(
@@ -155,7 +169,13 @@ class HostelStore extends ChangeNotifier {
     _roomsLoaded = false;
     _studentsLoaded = false;
     hostelId = null;
+    ownerName = '';
     hostelName = '';
+    hostelAddress = '';
+    ownerEmail = '';
+    hostelPhone = '';
+    hostelDescription = '';
+    hostelFacilities.clear();
   }
 
   void _doneLoading() {
@@ -215,12 +235,9 @@ class HostelStore extends ChangeNotifier {
 
   List<Student> occupantsOf(String roomId) =>
       students.where((s) => s.roomId == roomId).toList();
-
   int freeBeds(Room room) => room.capacity - occupantsOf(room.id).length;
-
   List<Room> get roomsWithFreeBeds =>
       rooms.where((r) => freeBeds(r) > 0).toList();
-
   List<Student> get unassignedStudents =>
       students.where((s) => s.roomId == null).toList();
 
@@ -241,6 +258,31 @@ class HostelStore extends ChangeNotifier {
   }
 
   // ---------- Actions ----------
+  Future<void> updateHostelInfo({
+    required String name,
+    required String address,
+    required String phone,
+    required String description,
+    required List<String> facilities,
+  }) async {
+    if (hostelId == null) return;
+
+    await _db.collection('hostels').doc(hostelId).update({
+      'hostel_name': name,
+      'address': address,
+      'phone': phone,
+      'description': description,
+      'facilities': facilities,
+    });
+
+    hostelName = name;
+    hostelAddress = address;
+    hostelPhone = phone;
+    hostelDescription = description;
+    hostelFacilities = facilities;
+    notifyListeners();
+  }
+
   Future<bool> addStudent({
     required String firstName,
     required String surname,

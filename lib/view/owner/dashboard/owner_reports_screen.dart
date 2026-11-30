@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/custom_button.dart';
 
 class OwnerReportsScreen extends StatefulWidget {
@@ -12,48 +14,50 @@ class OwnerReportsScreen extends StatefulWidget {
 }
 
 class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
+  final HostelStore store = HostelStore.instance;
   String selectedPeriod = 'This Month';
 
-  final List<Map<String, dynamic>> reports = [
+  // Dynamically generate the reports list based on real data
+  List<Map<String, dynamic>> get _reports => [
     {
       'title': 'Monthly Revenue Report',
-      'subtitle': 'View monthly hostel income',
+      'subtitle': 'Total expected income this month',
       'icon': Icons.currency_exchange,
-      'color': Color(0xFF16A34A),
-      'value': 'Rs. 8,50,000',
-      'change': '+12.5%',
+      'color': AppColors.success,
+      'value': formatRs(store.monthlyRevenue),
+      'change': 'Based on assigned beds',
     },
     {
       'title': 'Student Admission Report',
-      'subtitle': 'Track student admissions',
+      'subtitle': 'Total active students',
       'icon': Icons.people_outline,
-      'color': Color(0xFF2563EB),
-      'value': '48 Students',
-      'change': '+8.2%',
+      'color': AppColors.primary,
+      'value': '${store.students.length} Students',
+      'change': '${store.occupiedBeds} assigned to rooms',
     },
     {
       'title': 'Room Occupancy Report',
       'subtitle': 'Monitor room availability',
       'icon': Icons.meeting_room_outlined,
-      'color': Color(0xFF7C3AED),
-      'value': '73% Occupied',
-      'change': '88 / 120 Rooms',
+      'color': AppColors.secondary,
+      'value': '${(store.occupancyRate * 100).round()}% Occupied',
+      'change': '${store.occupiedBeds} / ${store.totalBeds} Beds',
     },
     {
       'title': 'Payment Summary',
       'subtitle': 'View received and pending payments',
       'icon': Icons.payments_outlined,
-      'color': Color(0xFFF59E0B),
-      'value': 'Rs. 7,20,000',
-      'change': 'Rs. 1,30,000 Pending',
+      'color': AppColors.amber,
+      'value': formatRs(store.monthlyRevenue),
+      'change': '0 Pending (Assumed Paid)',
     },
     {
-      'title': 'Complaints Summary',
-      'subtitle': 'Review hostel complaints',
-      'icon': Icons.report_problem_outlined,
-      'color': Color(0xFFDC2626),
-      'value': '24 Complaints',
-      'change': '18 Resolved',
+      'title': 'Total Rooms',
+      'subtitle': 'Rooms in your hostel',
+      'icon': Icons.meeting_room,
+      'color': AppColors.accent,
+      'value': '${store.rooms.length} Rooms',
+      'change': '${store.availableBeds} beds available',
     },
   ];
 
@@ -61,109 +65,119 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          const AppHeader(
-            title: 'Reports & Analytics',
-            subtitle: 'Monitor hostel performance and financial reports',
-            userName: 'Owner',
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildWelcomeCard(),
-                  const SizedBox(height: 25),
-                  _buildFilterSection(),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Performance Overview',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _buildReportCards(),
-                  const SizedBox(height: 28),
-                  _buildRevenueSection(),
-                  const SizedBox(height: 25),
-                  _buildPaymentSummary(),
-                ],
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          if (store.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          return Column(
+            children: [
+              AppHeader(
+                title: 'Reports & Analytics',
+                subtitle: 'Monitor hostel performance and financial reports',
+                userName: store.ownerName,
               ),
-            ),
-          ),
-        ],
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildWelcomeCard(),
+                      const SizedBox(height: 25),
+                      _buildFilterSection(),
+                      const SizedBox(height: 28),
+                      _sectionTitle('Performance Overview'),
+                      const SizedBox(height: 18),
+                      _buildReportCards(),
+                      const SizedBox(height: 28),
+                      _buildRevenueSection(),
+                      const SizedBox(height: 25),
+                      _buildPaymentSummary(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildWelcomeCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.secondary],
+  Widget _sectionTitle(String text) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 22,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(4),
+          ),
         ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Reports Dashboard',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
+        const SizedBox(width: 10),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
           ),
-          SizedBox(height: 8),
-          Text(
-            'Analyze revenue, admissions, occupancy and payments.',
-            style: TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-        ],
-      ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWelcomeCard() {
+    final name = store.hostelName.isNotEmpty ? store.hostelName : "Hostel";
+
+    return HeroBanner(
+      eyebrow: 'Reports & analytics',
+      title: '$name Analytics',
+      subtitle: 'Analyze revenue, admissions, occupancy and payments.',
+      stats: [
+        HeroStat('${store.students.length}', 'Students'),
+        HeroStat('${(store.occupancyRate * 100).round()}%', 'Occupancy'),
+        HeroStat('${store.rooms.length}', 'Rooms'),
+      ],
     );
   }
 
   Widget _buildFilterSection() {
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      decoration: AppDecor.card(radius: 14),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth > 550;
 
           final filter = DropdownButtonFormField<String>(
             initialValue: selectedPeriod,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Report Period',
-              border: OutlineInputBorder(),
-              contentPadding: EdgeInsets.symmetric(
+              filled: true,
+              fillColor: AppColors.fieldFill,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 12,
               ),
             ),
-            items:
-                [
-                  'This Week',
-                  'This Month',
-                  'Last Month',
-                  'Last 3 Months',
-                  'This Year',
-                ].map((period) {
-                  return DropdownMenuItem(value: period, child: Text(period));
-                }).toList(),
+            items: ['This Week', 'This Month', 'Last Month', 'This Year'].map((
+              period,
+            ) {
+              return DropdownMenuItem(value: period, child: Text(period));
+            }).toList(),
             onChanged: (value) {
               if (value != null) {
                 setState(() {
@@ -179,7 +193,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Export functionality will be added later.'),
+                  content: Text('PDF Export functionality coming soon!'),
                 ),
               );
             },
@@ -209,6 +223,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildReportCards() {
+    final reports = _reports;
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth > 1000
@@ -228,9 +243,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             childAspectRatio: columns == 1 ? 2.3 : 1.65,
           ),
           itemBuilder: (context, index) {
-            final report = reports[index];
-
-            return _reportCard(report);
+            return _reportCard(reports[index]);
           },
         );
       },
@@ -242,11 +255,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
 
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      decoration: AppDecor.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -256,25 +265,29 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
               Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.10),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(report['icon'] as IconData, color: color, size: 23),
               ),
               const Spacer(),
-              Icon(
+              const Icon(
                 Icons.arrow_outward,
                 color: AppColors.textSecondary,
                 size: 18,
               ),
             ],
           ),
-          Text(
-            report['value'],
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              report['value'],
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           Text(
@@ -298,29 +311,39 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
     );
   }
 
+  // Calculates a real 6-month trend based on student join dates
   Widget _buildRevenueSection() {
-    final months = [
-      {'month': 'Jan', 'value': 0.45},
-      {'month': 'Feb', 'value': 0.60},
-      {'month': 'Mar', 'value': 0.50},
-      {'month': 'Apr', 'value': 0.75},
-      {'month': 'May', 'value': 0.65},
-      {'month': 'Jun', 'value': 0.90},
-    ];
+    final now = DateTime.now();
+    final monthsList = <Map<String, dynamic>>[];
+
+    // Loop backwards through the last 6 months
+    for (int i = 5; i >= 0; i--) {
+      final monthDate = DateTime(now.year, now.month - i);
+
+      // Count how many students joined in this specific month
+      final count = store.students.where((s) {
+        return s.joinDate.year == monthDate.year &&
+            s.joinDate.month == monthDate.month;
+      }).length;
+
+      monthsList.add({'month': _monthName(monthDate.month), 'count': count});
+    }
+
+    // Find the highest count to scale the bars
+    final maxCount = monthsList.fold<int>(
+      1,
+      (max, item) => (item['count'] as int) > max ? item['count'] as int : max,
+    );
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Monthly Revenue Overview',
+            'Admissions Overview (Last 6 Months)',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -329,7 +352,7 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Sample revenue comparison',
+            'Number of students who joined per month',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 25),
@@ -338,8 +361,9 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: months.map((item) {
-                final value = item['value'] as double;
+              children: monthsList.map((item) {
+                final count = item['count'] as int;
+                final heightFactor = count == 0 ? 0.0 : count / maxCount;
 
                 return Expanded(
                   child: Padding(
@@ -348,9 +372,10 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
-                          '${(value * 100).toInt()}%',
+                          '$count',
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -359,11 +384,23 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
                           child: Align(
                             alignment: Alignment.bottomCenter,
                             child: FractionallySizedBox(
-                              heightFactor: value,
+                              heightFactor: heightFactor == 0
+                                  ? 0.05
+                                  : heightFactor,
                               widthFactor: 0.65,
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: AppColors.secondary,
+                                  gradient: count == 0
+                                      ? null
+                                      : const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            AppColors.secondary,
+                                            AppColors.primary,
+                                          ],
+                                        ),
+                                  color: count == 0 ? AppColors.border : null,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                               ),
@@ -391,19 +428,17 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildPaymentSummary() {
+    final totalRevenue = store.monthlyRevenue;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Payment Summary',
+            'Expected Payment Summary',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -412,18 +447,13 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           ),
           const SizedBox(height: 22),
           _paymentRow(
-            'Received Payments',
-            'Rs. 7,20,000',
+            'Expected Received',
+            formatRs(totalRevenue),
             AppColors.success,
-            0.85,
+            totalRevenue == 0 ? 0.0 : 1.0,
           ),
           const SizedBox(height: 20),
-          _paymentRow(
-            'Pending Payments',
-            'Rs. 1,30,000',
-            AppColors.warning,
-            0.15,
-          ),
+          _paymentRow('Pending Payments', 'Rs. 0', AppColors.warning, 0.0),
         ],
       ),
     );
@@ -461,11 +491,29 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           child: LinearProgressIndicator(
             value: progress,
             minHeight: 9,
-            backgroundColor: AppColors.background,
+            backgroundColor: color.withValues(alpha: 0.12),
             color: color,
           ),
         ),
       ],
     );
+  }
+
+  String _monthName(int month) {
+    const names = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return names[month - 1];
   }
 }

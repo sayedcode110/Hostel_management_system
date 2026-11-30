@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/custom_textfield.dart';
 import '../../../models/student_model.dart';
@@ -59,6 +60,40 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  RoundedRectangleBorder get _dialogShape =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+
+  ButtonStyle get _primaryButton => ElevatedButton.styleFrom(
+    backgroundColor: AppColors.primary,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  );
+
+  InputDecoration _dropdownDecoration() {
+    return InputDecoration(
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      prefixIcon: const Icon(Icons.meeting_room_outlined),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+    );
+  }
+
+  Widget _dialogTitle(String text) => Text(
+    text,
+    style: const TextStyle(
+      fontWeight: FontWeight.w700,
+      color: AppColors.textPrimary,
+    ),
+  );
+
   // ------------------------------------------------------------------
   // Add student
   // ------------------------------------------------------------------
@@ -83,7 +118,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
 
             return AlertDialog(
               backgroundColor: AppColors.surface,
-              title: const Text('Add New Student'),
+              shape: _dialogShape,
+              title: _dialogTitle('Add New Student'),
               content: SizedBox(
                 width: 560,
                 child: SingleChildScrollView(
@@ -96,7 +132,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                           children: [
                             CircleAvatar(
                               radius: 46,
-                              backgroundColor: AppColors.background,
+                              backgroundColor: AppColors.primaryLight,
                               backgroundImage: photoBytes != null
                                   ? MemoryImage(photoBytes!)
                                   : null,
@@ -104,7 +140,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                                   ? const Icon(
                                       Icons.person,
                                       size: 46,
-                                      color: AppColors.textSecondary,
+                                      color: AppColors.primary,
                                     )
                                   : null,
                             ),
@@ -211,23 +247,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                       DropdownButtonFormField<String?>(
                         initialValue: selectedRoomId,
                         isExpanded: true,
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: AppColors.background,
-                          prefixIcon: const Icon(Icons.meeting_room_outlined),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColors.border,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColors.border,
-                            ),
-                          ),
-                        ),
+                        decoration: _dropdownDecoration(),
                         items: [
                           const DropdownMenuItem<String?>(
                             value: null,
@@ -269,10 +289,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: _primaryButton,
                   onPressed: saving
                       ? null
                       : () async {
@@ -382,7 +399,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: Text(s.fullName),
+        shape: _dialogShape,
+        title: _dialogTitle(s.fullName),
         content: SizedBox(
           width: 420,
           child: Column(
@@ -433,7 +451,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
 
             return AlertDialog(
               backgroundColor: AppColors.surface,
-              title: Text('Change Room - ${s.fullName}'),
+              shape: _dialogShape,
+              title: _dialogTitle('Change Room - ${s.fullName}'),
               content: SizedBox(
                 width: 420,
                 child: Column(
@@ -442,15 +461,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     DropdownButtonFormField<String?>(
                       initialValue: selectedRoomId,
                       isExpanded: true,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: AppColors.background,
-                        prefixIcon: const Icon(Icons.meeting_room_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
-                      ),
+                      decoration: _dropdownDecoration(),
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,
@@ -488,10 +499,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: _primaryButton,
                   onPressed: saving
                       ? null
                       : () async {
@@ -553,9 +561,11 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text('Remove Student?'),
+        shape: _dialogShape,
+        title: _dialogTitle('Remove Student?'),
         content: Text(
           'Remove ${s.fullName} from the hostel? Their bed will become available.',
+          style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
@@ -566,6 +576,10 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () async {
               try {
@@ -644,101 +658,115 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 16,
-                        children: [
-                          _summaryChip(
-                            'Total Students',
-                            '${store.students.length}',
-                            Icons.people_outline,
-                            const Color(0xFF2563EB),
-                          ),
-                          _summaryChip(
-                            'Room Assigned',
-                            '$assigned',
-                            Icons.meeting_room_outlined,
-                            AppColors.success,
-                          ),
-                          _summaryChip(
-                            'Not Assigned',
-                            '$notAssigned',
-                            Icons.person_off_outlined,
-                            AppColors.warning,
-                          ),
+                      HeroBanner(
+                        eyebrow: 'Student management',
+                        title: 'Students',
+                        subtitle: 'All students living in your hostel and their rooms',
+                        stats: [
+                          HeroStat('${students.length}', 'Shown'),
+                          HeroStat('$assigned', 'Assigned'),
+                          HeroStat('$notAssigned', 'Not assigned'),
                         ],
                       ),
                       const SizedBox(height: 24),
-                      Wrap(
-                        spacing: 14,
-                        runSpacing: 14,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 340,
-                            child: TextField(
-                              controller: _searchController,
-                              onChanged: (v) => setState(() => query = v),
-                              decoration: InputDecoration(
-                                hintText:
-                                    'Search name, father name, contact, room',
-                                prefixIcon: const Icon(Icons.search),
-                                filled: true,
-                                fillColor: AppColors.surface,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(
-                                    color: AppColors.border,
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: AppDecor.card(radius: 18),
+                        child: Wrap(
+                          spacing: 14,
+                          runSpacing: 14,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 340,
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (v) => setState(() => query = v),
+                                decoration: InputDecoration(
+                                  hintText:
+                                      'Search name, father name, contact, room',
+                                  prefixIcon: const Icon(Icons.search),
+                                  filled: true,
+                                  fillColor: AppColors.fieldFill,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.border,
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.border,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: AppColors.primary,
+                                      width: 1.5,
+                                    ),
                                   ),
                                 ),
-                                enabledBorder: OutlineInputBorder(
+                              ),
+                            ),
+                            for (final label in const [
+                              'All',
+                              'Assigned',
+                              'Not Assigned',
+                            ])
+                              ChoiceChip(
+                                label: Text(label),
+                                selected: filter == label,
+                                selectedColor: AppColors.primary,
+                                backgroundColor: AppColors.surface,
+                                showCheckmark: false,
+                                labelStyle: TextStyle(
+                                  color: filter == label
+                                      ? Colors.white
+                                      : AppColors.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                side: BorderSide(
+                                  color: filter == label
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => filter = label),
+                              ),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 18,
+                                ),
+                                shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(
-                                    color: AppColors.border,
-                                  ),
                                 ),
                               ),
+                              onPressed: _showAddStudentDialog,
+                              icon: const Icon(Icons.person_add_alt_1_outlined),
+                              label: const Text('Add Student'),
                             ),
-                          ),
-                          for (final label in const [
-                            'All',
-                            'Assigned',
-                            'Not Assigned',
-                          ])
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: filter == label,
-                              onSelected: (_) => setState(() => filter = label),
-                            ),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 18,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: _showAddStudentDialog,
-                            icon: const Icon(Icons.person_add_alt_1_outlined),
-                            label: const Text('Add Student'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 22),
                       Container(
                         width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
-                        ),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: AppDecor.card(),
                         child: students.isEmpty
                             ? const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 50),
@@ -762,6 +790,12 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   }
 
   Widget _buildTable(List<Student> students) {
+    const headStyle = TextStyle(
+      fontWeight: FontWeight.w700,
+      color: Colors.white,
+      fontSize: 13,
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
@@ -769,31 +803,38 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: constraints.maxWidth),
             child: DataTable(
-              headingRowColor: WidgetStateProperty.all(AppColors.background),
+              headingRowColor: WidgetStateProperty.all(AppColors.primaryDark),
               columnSpacing: 28,
               dataRowMinHeight: 60,
               dataRowMaxHeight: 64,
+              dividerThickness: 0.6,
               columns: const [
-                DataColumn(label: Text('#')),
-                DataColumn(label: Text('Name')),
-                DataColumn(label: Text('Surname')),
-                DataColumn(label: Text("Father's Name")),
-                DataColumn(label: Text('Contact No')),
-                DataColumn(label: Text('Room')),
-                DataColumn(label: Text('Joined')),
-                DataColumn(label: Text('Actions')),
+                DataColumn(label: Text('#', style: headStyle)),
+                DataColumn(label: Text('Name', style: headStyle)),
+                DataColumn(label: Text('Surname', style: headStyle)),
+                DataColumn(label: Text("Father's Name", style: headStyle)),
+                DataColumn(label: Text('Contact No', style: headStyle)),
+                DataColumn(label: Text('Room', style: headStyle)),
+                DataColumn(label: Text('Joined', style: headStyle)),
+                DataColumn(label: Text('Actions', style: headStyle)),
               ],
               rows: List.generate(students.length, (index) {
                 final s = students[index];
                 final room = store.roomById(s.roomId);
 
                 return DataRow(
+                  color: WidgetStatePropertyAll(
+                    index.isOdd ? AppColors.zebra : Colors.white,
+                  ),
                   cells: [
                     DataCell(Text('${index + 1}')),
                     DataCell(
                       Text(
                         s.firstName,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                     DataCell(Text(s.surname)),
@@ -813,7 +854,10 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                     DataCell(Text(formatDate(s.joinDate))),
                     DataCell(
                       PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert),
+                        icon: const Icon(
+                          Icons.more_vert,
+                          color: AppColors.textSecondary,
+                        ),
                         onSelected: (value) {
                           if (value == 'details') _showDetailsDialog(s);
                           if (value == 'room') _showChangeRoomDialog(s);
@@ -842,52 +886,6 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _summaryChip(String title, String value, IconData icon, Color color) {
-    return Container(
-      width: 230,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            height: 46,
-            width: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color),
-          ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
