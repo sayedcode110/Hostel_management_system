@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_textfield.dart';
+import '../../../core/widgets/hero_banner.dart';
 
 class AdminsScreen extends StatefulWidget {
   const AdminsScreen({super.key});
@@ -82,6 +82,38 @@ class _AdminsScreenState extends State<AdminsScreen> {
     super.dispose();
   }
 
+  // ---------- THEME HELPERS ----------
+  RoundedRectangleBorder get _dialogShape =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(20));
+
+  static const TextStyle _dialogTitle = TextStyle(
+    fontWeight: FontWeight.w800,
+    color: AppColors.textPrimary,
+  );
+
+  InputDecoration _inputDecoration({String? label}) {
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c, width: w),
+    );
+
+    return InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      border: border(AppColors.border),
+      enabledBorder: border(AppColors.border),
+      focusedBorder: border(AppColors.primary, 1.5),
+    );
+  }
+
+  ButtonStyle get _primaryButton => ElevatedButton.styleFrom(
+    backgroundColor: AppColors.primary,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  );
+
   void updateStatus(int index, String status) {
     setState(() {
       admins[index]['status'] = status;
@@ -111,7 +143,12 @@ class _AdminsScreenState extends State<AdminsScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: Text(admin == null ? 'Add New Admin' : 'Edit Admin'),
+              backgroundColor: AppColors.surface,
+              shape: _dialogShape,
+              title: Text(
+                admin == null ? 'Add New Admin' : 'Edit Admin',
+                style: _dialogTitle,
+              ),
               content: SizedBox(
                 width: 450,
                 child: SingleChildScrollView(
@@ -134,10 +171,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: status,
-                        decoration: const InputDecoration(
-                          labelText: 'Admin Status',
-                          border: OutlineInputBorder(),
-                        ),
+                        decoration: _inputDecoration(label: 'Admin Status'),
                         items: ['Active', 'Pending', 'Suspended'].map((s) {
                           return DropdownMenuItem(value: s, child: Text(s));
                         }).toList(),
@@ -157,6 +191,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
+                  style: _primaryButton,
                   onPressed: () {
                     final values = [
                       nameController.text,
@@ -248,7 +283,9 @@ class _AdminsScreenState extends State<AdminsScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Admin Details'),
+          backgroundColor: AppColors.surface,
+          shape: _dialogShape,
+          title: const Text('Admin Details', style: _dialogTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,8 +345,13 @@ class _AdminsScreenState extends State<AdminsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Delete Admin?'),
-          content: const Text('Are you sure you want to delete this admin?'),
+          backgroundColor: AppColors.surface,
+          shape: _dialogShape,
+          title: const Text('Delete Admin?', style: _dialogTitle),
+          content: const Text(
+            'Are you sure you want to delete this admin?',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
@@ -319,6 +361,10 @@ class _AdminsScreenState extends State<AdminsScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.error,
                 foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () {
                 setState(() => admins.removeAt(index));
@@ -340,30 +386,54 @@ class _AdminsScreenState extends State<AdminsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          const AppHeader(
-            title: 'Admins Management',
-            subtitle: 'Manage hostel administrators',
-            userName: 'Super Admin',
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTopSection(),
-                  const SizedBox(height: 25),
-                  _buildStatistics(),
-                  const SizedBox(height: 28),
-                  _buildAdminList(),
-                ],
-              ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            HeroBanner(
+              eyebrow: 'Admin management',
+              title: 'All Registered Admins',
+              subtitle: 'View and manage hostel administrator accounts.',
+              stats: [
+                HeroStat('${admins.length}', 'Total'),
+                HeroStat('$activeCount', 'Active'),
+                HeroStat('$pendingCount', 'Pending'),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 24),
+            _buildTopSection(),
+            const SizedBox(height: 22),
+            _buildStatistics(),
+            const SizedBox(height: 28),
+            _buildAdminList(),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 22,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 
@@ -385,29 +455,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
               ? CrossAxisAlignment.center
               : CrossAxisAlignment.start,
           children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'All Registered Admins',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  SizedBox(height: 7),
-                  Text(
-                    'View and manage hostel administrator accounts.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            Expanded(child: _sectionTitle('Admin Accounts')),
             if (!isWide) const SizedBox(height: 15),
             if (isWide)
               SizedBox(width: 180, child: button)
@@ -461,26 +509,27 @@ class _AdminsScreenState extends State<AdminsScreen> {
           itemCount: stats.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 15,
-            mainAxisSpacing: 15,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
             childAspectRatio: 2.1,
           ),
           itemBuilder: (context, index) {
             final item = stats[index];
+            final color = item['color'] as Color;
 
             return Container(
               padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: AppColors.border),
-              ),
+              decoration: AppDecor.card(),
               child: Row(
                 children: [
-                  Icon(
-                    item['icon'] as IconData,
-                    color: item['color'] as Color,
-                    size: 30,
+                  Container(
+                    height: 46,
+                    width: 46,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(item['icon'] as IconData, color: color),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -491,8 +540,8 @@ class _AdminsScreenState extends State<AdminsScreen> {
                         Text(
                           item['value'] as String,
                           style: const TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -519,11 +568,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+      decoration: AppDecor.card(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -531,7 +576,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
             'Admins Directory',
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
           ),
@@ -547,9 +592,16 @@ class _AdminsScreenState extends State<AdminsScreen> {
           Wrap(
             spacing: 8,
             children: ['All', 'Active', 'Pending', 'Suspended'].map((filter) {
+              final selected = selectedFilter == filter;
               return ChoiceChip(
                 label: Text(filter),
-                selected: selectedFilter == filter,
+                selected: selected,
+                selectedColor: AppColors.primaryLight,
+                labelStyle: TextStyle(
+                  color: selected ? AppColors.primary : AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+                side: const BorderSide(color: AppColors.border),
                 onSelected: (_) {
                   setState(() => selectedFilter = filter);
                 },
@@ -560,7 +612,12 @@ class _AdminsScreenState extends State<AdminsScreen> {
           if (filteredAdmins.isEmpty)
             const Padding(
               padding: EdgeInsets.all(25),
-              child: Center(child: Text('No admins found')),
+              child: Center(
+                child: Text(
+                  'No admins found',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
             )
           else
             ...filteredAdmins.map((admin) {
@@ -579,8 +636,8 @@ class _AdminsScreenState extends State<AdminsScreen> {
       margin: const EdgeInsets.only(bottom: 13),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.zebra,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: LayoutBuilder(
@@ -590,8 +647,8 @@ class _AdminsScreenState extends State<AdminsScreen> {
           final details = Row(
             children: [
               Container(
-                height: 48,
-                width: 48,
+                height: 46,
+                width: 46,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(12),
@@ -643,9 +700,16 @@ class _AdminsScreenState extends State<AdminsScreen> {
               IconButton(
                 tooltip: 'View Details',
                 onPressed: () => showAdminDetails(admin),
-                icon: const Icon(Icons.visibility_outlined),
+                icon: const Icon(
+                  Icons.visibility_outlined,
+                  color: AppColors.textSecondary,
+                ),
               ),
               PopupMenuButton<String>(
+                icon: const Icon(
+                  Icons.more_vert,
+                  color: AppColors.textSecondary,
+                ),
                 onSelected: (value) {
                   if (value == 'edit') {
                     showAdminDialog(admin: admin, index: index);
@@ -715,17 +779,17 @@ class _AdminsScreenState extends State<AdminsScreen> {
         : AppColors.error;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        status,
+        status.toUpperCase(),
         style: TextStyle(
           color: color,
           fontSize: 11,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );

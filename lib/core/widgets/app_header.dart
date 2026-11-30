@@ -6,16 +6,26 @@ import 'package:image_picker/image_picker.dart';
 
 import '../constants/app_colors.dart';
 
+/// Top bar: title (left) and notifications, profile photo, user pill and a
+/// green Logout button (right). Profile photo upload works as before.
 class AppHeader extends StatefulWidget {
   final String title;
   final String? subtitle;
   final String userName;
+
+  /// Optional. If null, the role is read from the user's Firestore document.
+  final String? role;
+
+  /// Optional custom logout. Defaults to FirebaseAuth sign-out.
+  final VoidCallback? onLogout;
 
   const AppHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.userName = 'Admin',
+    this.role,
+    this.onLogout,
   });
 
   @override
@@ -24,15 +34,16 @@ class AppHeader extends StatefulWidget {
 
 class _AppHeaderState extends State<AppHeader> {
   String? profileImageUrl;
+  String? roleFromDb;
   bool isUploading = false;
 
   @override
   void initState() {
     super.initState();
-    loadProfileImage();
+    loadProfile();
   }
 
-  Future<void> loadProfileImage() async {
+  Future<void> loadProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -44,11 +55,14 @@ class _AppHeaderState extends State<AppHeader> {
 
       if (!mounted) return;
 
+      final data = doc.data();
       setState(() {
-        profileImageUrl = doc.data()?['profileImage'];
+        profileImageUrl = data?['profileImage'];
+        final r = data?['role'];
+        roleFromDb = r is String && r.isNotEmpty ? r : null;
       });
     } catch (e) {
-      debugPrint('Profile image load error: $e');
+      debugPrint('Profile load error: $e');
     }
   }
 
@@ -116,14 +130,19 @@ class _AppHeaderState extends State<AppHeader> {
 
   @override
   Widget build(BuildContext context) {
+    final role = (widget.role ?? roleFromDb)?.toUpperCase();
+    final pillText = role == null || role.isEmpty
+        ? widget.userName
+        : '${widget.userName}  ·  $role';
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
 
         return Container(
           padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 16 : 24,
-            vertical: isMobile ? 14 : 18,
+            horizontal: isMobile ? 16 : 28,
+            vertical: isMobile ? 12 : 16,
           ),
           decoration: const BoxDecoration(
             color: AppColors.surface,
@@ -140,19 +159,20 @@ class _AppHeaderState extends State<AppHeader> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: isMobile ? 18 : 22,
-                        fontWeight: FontWeight.w600,
+                        fontSize: isMobile ? 20 : 26,
+                        fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    if (widget.subtitle != null) ...[
-                      const SizedBox(height: 4),
+                    if (widget.subtitle != null &&
+                        widget.subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
                       Text(
                         widget.subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -174,54 +194,95 @@ class _AppHeaderState extends State<AppHeader> {
                 tooltip: 'Notifications',
               ),
 
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
 
-              InkWell(
-                onTap: pickProfileImage,
-                borderRadius: BorderRadius.circular(30),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircleAvatar(
-                      radius: isMobile ? 18 : 20,
-                      backgroundColor: AppColors.sidebarSelected,
-                      backgroundImage: profileImageUrl != null
-                          ? NetworkImage(profileImageUrl!)
-                          : null,
-                      child: profileImageUrl == null
-                          ? const Icon(
-                              Icons.person_outline_rounded,
-                              color: AppColors.primary,
-                            )
-                          : null,
-                    ),
-
-                    if (isUploading)
-                      SizedBox(
-                        width: isMobile ? 36 : 40,
-                        height: isMobile ? 36 : 40,
-                        child: const CircularProgressIndicator(strokeWidth: 2),
+              Tooltip(
+                message: 'Change profile photo',
+                child: InkWell(
+                  onTap: pickProfileImage,
+                  borderRadius: BorderRadius.circular(30),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: isMobile ? 18 : 21,
+                        backgroundColor: AppColors.primaryLight,
+                        backgroundImage: profileImageUrl != null
+                            ? NetworkImage(profileImageUrl!)
+                            : null,
+                        child: profileImageUrl == null
+                            ? const Icon(
+                                Icons.person_outline_rounded,
+                                color: AppColors.primary,
+                              )
+                            : null,
                       ),
-                  ],
+                      if (isUploading)
+                        SizedBox(
+                          width: isMobile ? 36 : 42,
+                          height: isMobile ? 36 : 42,
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
 
               if (!isMobile) ...[
                 const SizedBox(width: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 150),
-                  child: Text(
-                    widget.userName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.fieldFill,
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        pillText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ],
+
+              const SizedBox(width: 12),
+
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: widget.onLogout ?? () => FirebaseAuth.instance.signOut(),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 14 : 24,
+                    vertical: 12,
+                  ),
+                  decoration: AppDecor.greenButton(),
+                  child: isMobile
+                      ? const Icon(Icons.logout, color: Colors.white, size: 18)
+                      : const Text(
+                          'Logout',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                ),
+              ),
             ],
           ),
         );

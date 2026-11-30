@@ -1,7 +1,7 @@
 import 'package:get/get.dart';
+import 'package:hostels_management_system/view/auth/forgot_password_screen.dart';
+import 'package:hostels_management_system/view/auth/login_screen.dart';
 
-import '../../view/auth/login_screen.dart';
-import '../../view/auth/forgot_password_screen.dart';
 import '../../view/owner/layout/owner_layout.dart';
 import '../../view/super_admin/layout/super_admin_layout.dart';
 import '../../view/super_admin/dashboard/super_admin_dashboard.dart';

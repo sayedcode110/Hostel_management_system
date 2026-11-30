@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/hero_banner.dart';
 
 class AllHostelsScreen extends StatefulWidget {
   const AllHostelsScreen({super.key});
@@ -54,7 +55,17 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
         return StatefulBuilder(
           builder: (dialogContext, dialogSetState) {
             return AlertDialog(
-              title: Text(hostelId == null ? 'Add Hostel' : 'Edit Hostel'),
+              backgroundColor: AppColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Text(
+                hostelId == null ? 'Add Hostel' : 'Edit Hostel',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               content: SizedBox(
                 width: 460,
                 child: SingleChildScrollView(
@@ -120,6 +131,14 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
                   onPressed: isSaving
                       ? null
                       : () async {
@@ -187,7 +206,10 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                       ? const SizedBox(
                           height: 18,
                           width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : Text(hostelId == null ? 'Add Hostel' : 'Save'),
                 ),
@@ -216,7 +238,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+      decoration: _inputDecoration(label: label, icon: icon),
       validator:
           validator ??
           (value) {
@@ -225,6 +247,30 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
             }
             return null;
           },
+    );
+  }
+
+  InputDecoration _inputDecoration({
+    String? label,
+    String? hint,
+    IconData? icon,
+    Widget? suffix,
+  }) {
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c, width: w),
+    );
+
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: icon == null ? null : Icon(icon),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      border: border(AppColors.border),
+      enabledBorder: border(AppColors.border),
+      focusedBorder: border(AppColors.primary, 1.5),
     );
   }
 
@@ -256,10 +302,19 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Hostel'),
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete Hostel',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
         content: Text(
           'Are you sure you want to delete "$hostelName"? '
           'This action cannot be undone.',
+          style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
@@ -270,6 +325,10 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
@@ -300,7 +359,17 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Hostel Details'),
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Hostel Details',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
+          ),
           content: SizedBox(
             width: 420,
             child: SingleChildScrollView(
@@ -348,7 +417,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
             (value ?? 'Not available').toString(),
             style: const TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
           ),
@@ -363,7 +432,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
       width: 180,
       child: DropdownButtonFormField<String>(
         initialValue: statusFilter,
-        decoration: const InputDecoration(labelText: 'Status'),
+        decoration: _inputDecoration(label: 'Status'),
         items: const [
           DropdownMenuItem(value: 'all', child: Text('All Status')),
           DropdownMenuItem(value: 'active', child: Text('Active')),
@@ -390,14 +459,21 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
   Widget _emptyState(String message) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(30),
+        padding: const EdgeInsets.all(40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.apartment_outlined,
-              size: 45,
-              color: AppColors.textSecondary,
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: const BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.apartment_outlined,
+                size: 38,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -411,20 +487,48 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
+  Widget _infoLine(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: AppColors.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // HOSTEL CARD
   Widget _buildHostelCard(
     QueryDocumentSnapshot doc,
     Map<String, dynamic> data,
+    double width,
   ) {
     final name = (data['name'] ?? 'Unnamed Hostel').toString();
     final address = (data['address'] ?? 'No address').toString();
+    final owner = (data['ownerName'] ?? '').toString();
+    final phone = (data['phone'] ?? '').toString();
     final status = (data['status'] ?? 'active').toString().toLowerCase();
     final isActive = status == 'active';
+    final statusColor = isActive ? AppColors.success : AppColors.error;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return SizedBox(
+      width: width,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: AppDecor.card(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -432,11 +536,11 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  height: 42,
-                  width: 42,
+                  height: 46,
+                  width: 46,
                   decoration: BoxDecoration(
-                    color: AppColors.sidebarSelected,
-                    borderRadius: BorderRadius.circular(10),
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.apartment_outlined,
@@ -450,17 +554,21 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                     children: [
                       Text(
                         name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                           color: AppColors.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Text(
                         address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -469,6 +577,10 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Hostel actions',
+                  icon: const Icon(
+                    Icons.more_vert,
+                    color: AppColors.textSecondary,
+                  ),
                   onSelected: (value) {
                     if (value == 'edit') {
                       saveHostel(hostelId: doc.id, existingData: data);
@@ -504,34 +616,31 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                 ),
               ],
             ),
-
+            const SizedBox(height: 10),
+            if (owner.isNotEmpty) _infoLine(Icons.person_outline, owner),
+            if (phone.isNotEmpty) _infoLine(Icons.phone_outlined, phone),
             const SizedBox(height: 14),
-
             Row(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                    horizontal: 14,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: isActive
-                        ? AppColors.success.withValues(alpha: 0.10)
-                        : AppColors.error.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(8),
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    isActive ? 'Active' : 'Disabled',
+                    isActive ? 'ACTIVE' : 'DISABLED',
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: isActive ? AppColors.success : AppColors.error,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: statusColor,
                     ),
                   ),
                 ),
-
                 const Spacer(),
-
                 TextButton.icon(
                   onPressed: () => showHostelDetails(data, doc.id),
                   icon: const Icon(Icons.visibility_outlined, size: 18),
@@ -551,146 +660,155 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Padding(
-        padding: EdgeInsets.all(isMobile ? 16 : 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // PAGE HEADER
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+      body: StreamBuilder<QuerySnapshot>(
+        stream: firestore.collection('hostels').snapshots(),
+        builder: (context, snapshot) {
+          final docs = snapshot.data?.docs ?? [];
+
+          int active = 0;
+          for (final d in docs) {
+            final data = d.data() as Map<String, dynamic>;
+            final s = (data['status'] ?? 'active').toString().toLowerCase();
+            if (s == 'active') active++;
+          }
+
+          final filteredDocs = docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+
+            final name = (data['name'] ?? '').toString().toLowerCase();
+            final address = (data['address'] ?? '').toString().toLowerCase();
+            final status = (data['status'] ?? 'active')
+                .toString()
+                .toLowerCase();
+
+            final matchesSearch =
+                name.contains(search) || address.contains(search);
+            final matchesStatus =
+                statusFilter == 'all' || status == statusFilter;
+
+            return matchesSearch && matchesStatus;
+          }).toList();
+
+          Widget content;
+          if (snapshot.hasError) {
+            content = _emptyState('Unable to load hostels. Please try again.');
+          } else if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            content = const Padding(
+              padding: EdgeInsets.symmetric(vertical: 60),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          } else if (filteredDocs.isEmpty) {
+            content = _emptyState(
+              search.isNotEmpty || statusFilter != 'all'
+                  ? 'No hostels match your search or filter.'
+                  : 'No hostels registered yet.',
+            );
+          } else {
+            content = LayoutBuilder(
+              builder: (context, constraints) {
+                const spacing = 18.0;
+                final columns = constraints.maxWidth > 1100
+                    ? 3
+                    : constraints.maxWidth > 700
+                    ? 2
+                    : 1;
+                final cardWidth =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: filteredDocs.map((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    return _buildHostelCard(doc, data, cardWidth);
+                  }).toList(),
+                );
+              },
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(isMobile ? 16 : 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                HeroBanner(
+                  eyebrow: 'Hostel management',
+                  title: 'All Hostels',
+                  subtitle: 'Manage registered hostels',
+                  stats: [
+                    HeroStat('${docs.length}', 'Total'),
+                    HeroStat('$active', 'Active'),
+                    HeroStat('${docs.length - active}', 'Disabled'),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // SEARCH + FILTER + ADD
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: AppDecor.card(radius: 18),
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 14,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'All Hostels',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                      SizedBox(
+                        width: isMobile ? double.infinity : 320,
+                        child: TextField(
+                          controller: searchController,
+                          onChanged: (value) {
+                            setState(() {
+                              search = value.trim().toLowerCase();
+                            });
+                          },
+                          decoration: _inputDecoration(
+                            hint: 'Search name or address',
+                            icon: Icons.search,
+                            suffix: search.isNotEmpty
+                                ? IconButton(
+                                    onPressed: () {
+                                      searchController.clear();
+                                      setState(() {
+                                        search = '';
+                                      });
+                                    },
+                                    icon: const Icon(Icons.close),
+                                  )
+                                : null,
+                          ),
                         ),
                       ),
-                      SizedBox(height: 5),
-                      Text(
-                        'Manage registered hostels',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
+                      _buildStatusFilter(),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 18,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        onPressed: () => saveHostel(),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(isMobile ? 'Add' : 'Add Hostel'),
                       ),
                     ],
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: () => saveHostel(),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(isMobile ? 'Add' : 'Add Hostel'),
-                ),
+                const SizedBox(height: 22),
+
+                content,
               ],
             ),
-
-            const SizedBox(height: 22),
-
-            // SEARCH + FILTER
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                SizedBox(
-                  width: isMobile ? double.infinity : 300,
-                  child: TextField(
-                    controller: searchController,
-                    onChanged: (value) {
-                      setState(() {
-                        search = value.trim().toLowerCase();
-                      });
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'Search name or address',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: search.isNotEmpty
-                          ? IconButton(
-                              onPressed: () {
-                                searchController.clear();
-                                setState(() {
-                                  search = '';
-                                });
-                              },
-                              icon: const Icon(Icons.close),
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-                _buildStatusFilter(),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            // FIRESTORE DATA
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: firestore.collection('hostels').snapshots(),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return _emptyState(
-                      'Unable to load hostels. Please try again.',
-                    );
-                  }
-
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  final docs = snapshot.data?.docs ?? [];
-
-                  final filteredDocs = docs.where((doc) {
-                    final data = doc.data() as Map<String, dynamic>;
-
-                    final name = (data['name'] ?? '').toString().toLowerCase();
-
-                    final address = (data['address'] ?? '')
-                        .toString()
-                        .toLowerCase();
-
-                    final status = (data['status'] ?? 'active')
-                        .toString()
-                        .toLowerCase();
-
-                    final matchesSearch =
-                        name.contains(search) || address.contains(search);
-
-                    final matchesStatus =
-                        statusFilter == 'all' || status == statusFilter;
-
-                    return matchesSearch && matchesStatus;
-                  }).toList();
-
-                  if (filteredDocs.isEmpty) {
-                    return _emptyState(
-                      search.isNotEmpty || statusFilter != 'all'
-                          ? 'No hostels match your search or filter.'
-                          : 'No hostels registered yet.',
-                    );
-                  }
-
-                  return ListView.builder(
-                    itemCount: filteredDocs.length,
-                    itemBuilder: (context, index) {
-                      final doc = filteredDocs[index];
-                      final data = doc.data() as Map<String, dynamic>;
-
-                      return _buildHostelCard(doc, data);
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
