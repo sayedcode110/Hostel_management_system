@@ -18,44 +18,46 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
+      padding: EdgeInsets.all(
+        MediaQuery.of(context).size.width < 600 ? 16 : 28,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildWelcomeCard(),
+          _buildWelcomeSection(),
           const SizedBox(height: 28),
 
           const Text(
             'Platform Overview',
             style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _buildStatistics(),
 
-          const SizedBox(height: 30),
+          const SizedBox(height: 28),
           _buildHostelRegistrations(),
 
-          const SizedBox(height: 25),
+          const SizedBox(height: 20),
           _buildRecentActivities(),
         ],
       ),
     );
   }
 
-  Widget _buildWelcomeCard() {
+  // WELCOME SECTION
+  Widget _buildWelcomeSection() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(25),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.secondary],
-        ),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,62 +65,81 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           Text(
             'Welcome to HMS Control Center',
             style: TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
             ),
           ),
-          SizedBox(height: 9),
+          SizedBox(height: 8),
           Text(
-            'Manage hostels, owners, administrators and students from one place.',
-            style: TextStyle(color: Colors.white70, fontSize: 13),
+            'Manage hostels, owners, administrators and users '
+            'from one place.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
     );
   }
 
+  // STATISTICS
   Widget _buildStatistics() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth > 800
+        final width = constraints.maxWidth;
+
+        final columns = width >= 1000
             ? 3
-            : constraints.maxWidth > 500
+            : width >= 650
             ? 2
             : 1;
 
-        return GridView.count(
+        return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: columns,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          childAspectRatio: 1.8,
-          children: [
-            _liveStatCard(
-              'Total Hostels',
-              controller.totalHostels,
-              Icons.apartment_outlined,
-              const Color(0xFF2563EB),
-            ),
-            _liveStatCard(
-              'Total Owners',
-              controller.totalOwners,
-              Icons.people_outline,
-              const Color(0xFF7C3AED),
-            ),
-            _liveStatCard(
-              'Total Admins',
-              controller.totalAdmins,
-              Icons.manage_accounts_outlined,
-              const Color(0xFF0891B2),
-            ),
-          ],
+          itemCount: 3,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            mainAxisExtent: 155,
+          ),
+          itemBuilder: (context, index) {
+            switch (index) {
+              case 0:
+                return _liveStatCard(
+                  'Total Hostels',
+                  controller.totalHostels,
+                  Icons.apartment_outlined,
+                  AppColors.primary,
+                );
+
+              case 1:
+                return _liveStatCard(
+                  'Total Owners',
+                  controller.totalOwners,
+                  Icons.people_outline,
+                  const Color(0xFF7C3AED),
+                );
+
+              default:
+                return _liveStatCard(
+                  'Total Admins',
+                  controller.totalAdmins,
+                  Icons.manage_accounts_outlined,
+                  AppColors.info,
+                );
+            }
+          },
         );
       },
     );
   }
 
+  // FIREBASE LIVE STAT CARD
   Widget _liveStatCard(
     String title,
     Stream<int> stream,
@@ -128,15 +149,16 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     return StreamBuilder<int>(
       stream: stream,
       builder: (context, snapshot) {
-        String value = 'Loading...';
-        String change = 'Live from Firebase';
+        String value = '...';
+        String message = 'Live data';
 
         if (snapshot.hasError) {
-          value = 'Error';
-          change = snapshot.error.toString();
+          value = '--';
+          message = 'Data unavailable';
           debugPrint('$title Firebase Error: ${snapshot.error}');
         } else if (snapshot.hasData) {
           value = snapshot.data.toString();
+          message = 'Updated in real time';
         }
 
         return _StatCard(
@@ -144,51 +166,100 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
           value: value,
           icon: icon,
           color: color,
-          change: change,
+          message: message,
         );
       },
     );
   }
 
+  // HOSTEL REGISTRATIONS
   Widget _buildHostelRegistrations() {
     return _buildEmptySection(
       title: 'Recent Hostel Registrations',
-      message: 'No hostel registrations available',
+      icon: Icons.apartment_outlined,
+      message: 'No recent hostel registrations',
+      description: 'Newly registered hostels will appear here.',
     );
   }
 
+  // RECENT ACTIVITIES
   Widget _buildRecentActivities() {
     return _buildEmptySection(
       title: 'Recent Activities',
-      message: 'No recent activities available',
+      icon: Icons.history_rounded,
+      message: 'No recent activities',
+      description: 'System activities will appear here.',
     );
   }
 
-  Widget _buildEmptySection({required String title, required String message}) {
+  // EMPTY SECTION
+  Widget _buildEmptySection({
+    required String title,
+    required IconData icon,
+    required String message,
+    required String description,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
+          Row(
+            children: [
+              Icon(icon, color: AppColors.textSecondary, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
+
           const SizedBox(height: 25),
+
           Center(
-            child: Text(
-              message,
-              style: const TextStyle(color: AppColors.textSecondary),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                children: [
+                  Icon(
+                    icon,
+                    size: 38,
+                    color: AppColors.textSecondary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    description,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -197,19 +268,20 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   }
 }
 
+// STAT CARD
 class _StatCard extends StatelessWidget {
   final String title;
   final String value;
   final IconData icon;
   final Color color;
-  final String change;
+  final String message;
 
   const _StatCard({
     required this.title,
     required this.value,
     required this.icon,
     required this.color,
-    required this.change,
+    required this.message,
   });
 
   @override
@@ -218,7 +290,7 @@ class _StatCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -226,30 +298,64 @@ class _StatCard extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, color: color, size: 27),
-              const Icon(Icons.trending_up, color: AppColors.success, size: 20),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+
+              const Spacer(),
+
+              const Icon(
+                Icons.wifi_rounded,
+                color: AppColors.success,
+                size: 18,
+              ),
             ],
           ),
+
           Text(
             value,
             style: const TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
               color: AppColors.textPrimary,
             ),
           ),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          Text(
-            change,
-            style: const TextStyle(fontSize: 11, color: AppColors.success),
+
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  message,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.success,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

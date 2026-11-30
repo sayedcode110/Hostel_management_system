@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_sidebar.dart';
 import '../../../core/widgets/app_header.dart';
 
+import '../users/users_screen.dart';
 import '../dashboard/super_admin_dashboard.dart';
-import '../hostels/hostels_screen.dart';
+import '../hostels/all_hostels_screen.dart';
 import '../owners/owners_screen.dart';
 import '../admins/admins_screen.dart';
 
@@ -23,6 +25,7 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     'Hostels',
     'Owners',
     'Admins',
+    'Users',
     'Reports',
   ];
 
@@ -31,78 +34,141 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     Icons.apartment_outlined,
     Icons.people_outline,
     Icons.manage_accounts_outlined,
+    Icons.person_search_outlined,
     Icons.bar_chart_outlined,
   ];
 
   Widget _getSelectedScreen() {
     switch (selectedIndex) {
       case 0:
-        return Column(
-          children: [
-            const AppHeader(
-              title: 'Dashboard',
-              subtitle: 'Manage your hostel system',
-              userName: 'Super Admin',
-            ),
-            const Expanded(child: SuperAdminDashboard()),
-          ],
-        );
-
+        return const SuperAdminDashboard();
       case 1:
-        return const HostelsScreen();
-
+        return const AllHostelsScreen();
       case 2:
         return const OwnersScreen();
-
       case 3:
         return const AdminsScreen();
-
       case 4:
-        return const Center(
-          child: Text(
-            'Reports module coming soon',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-        );
-
+        return const UsersScreen();
+      case 5:
+        return const Center(child: Text('Reports module coming soon'));
       default:
         return const SuperAdminDashboard();
     }
   }
 
+  void _selectPage(int index) {
+    if (selectedIndex == index) return;
+
+    setState(() {
+      selectedIndex = index;
+    });
+  }
+
+  void _selectMobilePage(int index) {
+    _selectPage(index);
+    Navigator.of(context).pop();
+  }
+
+  Widget _buildSidebar({bool isMobile = false}) {
+    return AppSidebar(
+      appName: 'HM System',
+      userName: 'Super Admin',
+      userRole: 'Super Admin',
+      items: List.generate(
+        titles.length,
+        (index) => SidebarItem(
+          title: titles[index],
+          icon: icons[index],
+          onTap: () {
+            if (isMobile) {
+              _selectMobilePage(index);
+            } else {
+              _selectPage(index);
+            }
+          },
+        ),
+      ),
+      selectedIndex: selectedIndex,
+      onItemSelected: isMobile ? _selectMobilePage : _selectPage,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sidebarItems = List.generate(
-      titles.length,
-      (index) => SidebarItem(
-        title: titles[index],
-        icon: icons[index],
-        onTap: () {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
-      ),
-    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 850;
 
-    return Scaffold(
-      body: Row(
-        children: [
-          AppSidebar(
-            appName: 'HM System',
-            userName: 'Super Admin',
-            userRole: 'Super Admin',
-            items: sidebarItems,
-            selectedIndex: selectedIndex,
-            onItemSelected: (index) {
-              setState(() {
-                selectedIndex = index;
-              });
-            },
+        // DESKTOP LAYOUT
+        if (!isMobile) {
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: Row(
+              children: [
+                _buildSidebar(),
+
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: AppColors.border,
+                ),
+
+                Expanded(
+                  child: Column(
+                    children: [
+                      AppHeader(
+                        title: titles[selectedIndex],
+                        subtitle: 'Manage your hostel system',
+                        userName: 'Super Admin',
+                      ),
+                      Expanded(child: _getSelectedScreen()),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // MOBILE LAYOUT
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          drawer: Drawer(
+            width: 280,
+            backgroundColor: AppColors.surface,
+            child: SafeArea(child: _buildSidebar(isMobile: true)),
           ),
-          Expanded(child: _getSelectedScreen()),
-        ],
-      ),
+          body: Column(
+            children: [
+              Row(
+                children: [
+                  Builder(
+                    builder: (context) {
+                      return IconButton(
+                        onPressed: () {
+                          Scaffold.of(context).openDrawer();
+                        },
+                        icon: const Icon(Icons.menu_rounded),
+                        tooltip: 'Open menu',
+                      );
+                    },
+                  ),
+
+                  Expanded(
+                    child: AppHeader(
+                      title: titles[selectedIndex],
+                      userName: 'Super Admin',
+                    ),
+                  ),
+                ],
+              ),
+
+              Expanded(child: _getSelectedScreen()),
+            ],
+          ),
+        );
+      },
     );
   }
 }
