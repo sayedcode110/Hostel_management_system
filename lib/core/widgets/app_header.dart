@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../controllers/auth_controller.dart';
 import '../constants/app_colors.dart';
+import '../routes/app_routes.dart';
 
 /// Top bar: title (left) and notifications, profile photo, user pill and a
 /// green Logout button (right). Profile photo upload works as before.
@@ -16,7 +19,7 @@ class AppHeader extends StatefulWidget {
   /// Optional. If null, the role is read from the user's Firestore document.
   final String? role;
 
-  /// Optional custom logout. Defaults to FirebaseAuth sign-out.
+  /// Optional custom logout. Defaults to AuthController.logout().
   final VoidCallback? onLogout;
 
   const AppHeader({
@@ -125,6 +128,16 @@ class _AppHeaderState extends State<AppHeader> {
           isUploading = false;
         });
       }
+    }
+  }
+
+  /// Signs out and goes back to the login screen.
+  Future<void> _logout() async {
+    if (Get.isRegistered<AuthController>()) {
+      await Get.find<AuthController>().logout();
+    } else {
+      await FirebaseAuth.instance.signOut();
+      Get.offAllNamed(AppRoutes.login);
     }
   }
 
@@ -264,7 +277,7 @@ class _AppHeaderState extends State<AppHeader> {
 
               InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: widget.onLogout ?? () => FirebaseAuth.instance.signOut(),
+                onTap: widget.onLogout ?? _logout,
                 child: Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: isMobile ? 14 : 24,
