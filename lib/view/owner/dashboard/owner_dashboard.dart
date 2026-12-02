@@ -6,6 +6,23 @@ import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/hero_banner.dart';
 import '../../../models/student_model.dart';
 
+/// One row in "Recent Activities" (a new student or a payment).
+class _Activity {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final DateTime date;
+  final Color color;
+
+  const _Activity({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.date,
+    required this.color,
+  });
+}
+
 class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({super.key});
 
@@ -82,10 +99,11 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               'color': AppColors.success,
             },
             {
-              'title': 'Monthly Revenue',
-              'value': formatRs(store.monthlyRevenue),
-              'sub': 'Expected this month',
-              'tag': 'Revenue',
+              // Same numbers as the Payments screen
+              'title': 'Rent Collected',
+              'value': formatRs(store.collectedRevenue),
+              'sub': 'of ${formatRs(store.monthlyRevenue)} expected',
+              'tag': store.currentMonthLabel,
               'icon': Icons.account_balance_wallet_outlined,
               'color': AppColors.amber,
             },
@@ -96,7 +114,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               AppHeader(
                 title: 'Dashboard',
                 subtitle: 'Monitor your hostel performance and activities',
-                // Uses real name, falls back to 'Loading...' only if empty
                 userName: store.ownerName.isNotEmpty
                     ? store.ownerName
                     : 'Loading...',
@@ -128,7 +145,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                                   crossAxisCount: columns,
                                   crossAxisSpacing: 18,
                                   mainAxisSpacing: 18,
-                                  mainAxisExtent: 200,
+                                  mainAxisExtent: 230, // was 200
                                 ),
                             itemBuilder: (context, index) {
                               final item = statistics[index];
@@ -149,6 +166,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                       _sectionTitle('Room Occupancy'),
                       const SizedBox(height: 16),
                       _buildOccupancyCard(),
+                      const SizedBox(height: 32),
+                      _sectionTitle('Rent Collection'),
+                      const SizedBox(height: 16),
+                      _buildCollectionCard(),
                       const SizedBox(height: 32),
                       _sectionTitle('Recent Activities'),
                       const SizedBox(height: 16),
@@ -188,11 +209,52 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     );
   }
 
-  // ---------- Recent activities (built from real students) ----------
+  // ---------- Recent activities (real students + real payments) ----------
   List<Widget> _buildRecentActivities() {
-    final recent = List<Student>.from(store.students)
-      ..sort((a, b) => b.joinDate.compareTo(a.joinDate));
-    final latest = recent.take(5).toList();
+    final activities = <_Activity>[];
+
+    // New students
+    for (final s in store.students) {
+      final room = store.roomById(s.roomId);
+      final where = room == null
+          ? 'not assigned to a room yet'
+          : 'assigned to Room ${room.number}';
+      activities.add(
+        _Activity(
+          icon: Icons.person_add_alt_1_outlined,
+          title: 'New student registered',
+          subtitle: '${s.fullName} joined the hostel, $where',
+          date: s.joinDate,
+          color: AppColors.primary,
+        ),
+      );
+    }
+
+    // Payments received
+    for (final p in store.payments) {
+      Student? student;
+      for (final s in store.students) {
+        if (s.id == p.studentId) {
+          student = s;
+          break;
+        }
+      }
+      if (student == null) continue;
+
+      activities.add(
+        _Activity(
+          icon: Icons.payments_outlined,
+          title: 'Payment received',
+          subtitle:
+              '${student.fullName} paid ${formatRs(p.amount)} via ${p.method.label}',
+          date: p.paidAt,
+          color: AppColors.success,
+        ),
+      );
+    }
+
+    activities.sort((a, b) => b.date.compareTo(a.date));
+    final latest = activities.take(6).toList();
 
     if (latest.isEmpty) {
       return [
@@ -208,19 +270,17 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       ];
     }
 
-    return latest.map((s) {
-      final room = store.roomById(s.roomId);
-      final where = room == null
-          ? 'not assigned to a room yet'
-          : 'assigned to Room ${room.number}';
-      return _activityItem(
-        Icons.person_add_alt_1_outlined,
-        'New student registered',
-        '${s.fullName} joined the hostel, $where',
-        _timeAgo(s.joinDate),
-        AppColors.primary,
-      );
-    }).toList();
+    return latest
+        .map(
+          (a) => _activityItem(
+            a.icon,
+            a.title,
+            a.subtitle,
+            _timeAgo(a.date),
+            a.color,
+          ),
+        )
+        .toList();
   }
 
   String _timeAgo(DateTime date) {
@@ -325,6 +385,121 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     );
   }
 
+  // ---------- Rent collection card (same data as Payments screen) ----------
+  Widget _buildCollectionCard() {
+    final expected = store.monthlyRevenue;
+    final progress = expected == 0
+        ? 0.0
+        : (store.collectedRevenue / expected).clamp(0.0, 1.0);
+    final percent = (progress * 100).round();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Rent for ${store.currentMonthLabel}',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$percent%',
+                  style: const TextStyle(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 12,
+              backgroundColor: AppColors.success.withValues(alpha: 0.12),
+              color: AppColors.success,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Collected ${formatRs(store.collectedRevenue)}',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              Text(
+                'Pending ${formatRs(store.pendingRevenue)}',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              _countChip('${store.fullyPaidCount} Paid', AppColors.success),
+              _countChip('${store.partialCount} Partial', Colors.blue),
+              _countChip('${store.unpaidCount} Pending', Colors.orange),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _countChip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.bold,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
   Widget _activityItem(
     IconData icon,
     String title,
@@ -370,6 +545,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               ],
             ),
           ),
+          const SizedBox(width: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
@@ -445,30 +621,35 @@ class _StatCard extends StatelessWidget {
               ),
             ],
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -478,6 +659,8 @@ class _StatCard extends StatelessWidget {
             ),
             child: Text(
               tag,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
