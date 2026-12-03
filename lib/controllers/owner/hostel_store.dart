@@ -84,6 +84,41 @@ class PaymentRecord {
   });
 }
 
+// ---------- Flag models ----------
+const flagCategories = [
+  'Unpaid rent',
+  'Property damage',
+  'Misbehavior / fights',
+  'Rule violation',
+  'Fake documents',
+  'Other',
+];
+
+/// Keeps digits only, so "41301-1234567-1" and "4130112345671" match.
+String normalizeCnic(String v) => v.replaceAll(RegExp(r'[^0-9]'), '');
+
+class StudentFlag {
+  final String id;
+  final String hostelId;
+  final String hostelName;
+  final String cnic;
+  final String studentName;
+  final String category;
+  final String reason;
+  final DateTime flaggedAt;
+
+  const StudentFlag({
+    required this.id,
+    required this.hostelId,
+    required this.hostelName,
+    required this.cnic,
+    required this.studentName,
+    required this.category,
+    required this.reason,
+    required this.flaggedAt,
+  });
+}
+
 class HostelStore extends ChangeNotifier {
   HostelStore._();
   static final HostelStore instance = HostelStore._();
@@ -94,6 +129,9 @@ class HostelStore extends ChangeNotifier {
   final List<Room> rooms = [];
   final List<Student> students = [];
   final List<PaymentRecord> payments = [];
+
+  /// Flags from ALL hostels (matched by CNIC).
+  final List<StudentFlag> flags = [];
 
   bool isLoading = true;
   String? error;
@@ -218,6 +256,18 @@ class HostelStore extends ChangeNotifier {
               _doneLoading();
             }, onError: _onError),
       );
+
+      // 7) Live flags stream (all hostels, so cross-hostel warnings work).
+      // Errors here are NOT fatal: the rest of the app keeps working.
+      _subs.add(
+        _db.collection('student_flags').snapshots().listen((snap) {
+          flags
+            ..clear()
+            ..addAll(snap.docs.map(_flagFromDoc));
+          flags.sort((a, b) => b.flaggedAt.compareTo(a.flaggedAt));
+          notifyListeners();
+        }, onError: (e) => debugPrint('Flags stream error: $e')),
+      );
     } catch (e) {
       print("DEBUG ERROR: $e");
       _onError(e);
@@ -232,6 +282,7 @@ class HostelStore extends ChangeNotifier {
     rooms.clear();
     students.clear();
     payments.clear();
+    flags.clear();
     _roomsLoaded = false;
     _studentsLoaded = false;
     _paymentsLoaded = false;
@@ -243,6 +294,12 @@ class HostelStore extends ChangeNotifier {
     hostelPhone = '';
     hostelDescription = '';
     hostelFacilities.clear();
+  }
+
+  /// Stops all listeners and signs the owner out.
+  Future<void> logout() async {
+    await stop();
+    await FirebaseAuth.instance.signOut();
   }
 
   void _doneLoading() {
@@ -298,6 +355,21 @@ class HostelStore extends ChangeNotifier {
       method: PaymentMethodX.fromName(m['method'] as String?),
       note: (m['note'] ?? '').toString(),
       paidAt: paidAt is Timestamp ? paidAt.toDate() : DateTime.now(),
+    );
+  }
+
+  StudentFlag _flagFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    final t = m['flaggedAt'];
+    return StudentFlag(
+      id: d.id,
+      hostelId: (m['hostelId'] ?? '').toString(),
+      hostelName: (m['hostelName'] ?? '').toString(),
+      cnic: (m['cnic'] ?? '').toString(),
+      studentName: (m['studentName'] ?? '').toString(),
+      category: (m['category'] ?? '').toString(),
+      reason: (m['reason'] ?? '').toString(),
+      flaggedAt: t is Timestamp ? t.toDate() : DateTime.now(),
     );
   }
 
@@ -441,6 +513,64 @@ class HostelStore extends ChangeNotifier {
     await _db.collection('payments').doc(paymentId).delete();
   }
 
+  // ---------- Flags (matched by CNIC, across all hostels) ----------
+  /// All flags (any hostel) matching this CNIC.
+  List<StudentFlag> flagsForCnic(String cnic) {
+    final c = normalizeCnic(cnic);
+    if (c.length != 13) return [];
+    return flags.where((f) => f.cnic == c).toList();
+  }
+
+  List<StudentFlag> flagsFor(Student s) => flagsForCnic(s.cnic);
+
+  /// Flags from OTHER hostels only.
+  List<StudentFlag> otherHostelFlagsFor(Student s) =>
+      flagsFor(s).where((f) => f.hostelId != hostelId).toList();
+
+  /// The flag this hostel placed on the student (if any).
+  StudentFlag? ownFlagFor(Student s) {
+    for (final f in flagsFor(s)) {
+      if (f.hostelId == hostelId) return f;
+    }
+    return null;
+  }
+
+  bool isFlagged(Student s) => flagsFor(s).isNotEmpty;
+
+  /// Returns null on success, or an error message to show the user.
+  Future<String?> flagStudent({
+    required Student student,
+    required String category,
+    required String reason,
+  }) async {
+    if (hostelId == null) return 'No hostel found';
+    final cnic = normalizeCnic(student.cnic);
+    if (cnic.length != 13) {
+      return 'Add a valid 13-digit CNIC to this student first';
+    }
+    if (reason.trim().length < 10) {
+      return 'Write a clear reason (at least 10 characters)';
+    }
+
+    await _db.collection('student_flags').doc('${hostelId}_$cnic').set({
+      'cnic': cnic,
+      'studentName': student.fullName,
+      'hostelId': hostelId,
+      'hostelName': hostelName,
+      'category': category,
+      'reason': reason.trim(),
+      'flaggedAt': Timestamp.now(),
+    });
+    return null;
+  }
+
+  /// A hostel can only remove its own flag.
+  Future<void> removeFlag(Student student) async {
+    final own = ownFlagFor(student);
+    if (own == null) return;
+    await _db.collection('student_flags').doc(own.id).delete();
+  }
+
   // ---------- Actions ----------
   Future<void> updateHostelInfo({
     required String name,
@@ -509,6 +639,7 @@ class HostelStore extends ChangeNotifier {
 
   Future<void> removeStudent(String studentId) async {
     // Delete this student's payment records too.
+    // Flags are kept on purpose: they must survive after the student leaves.
     final batch = _db.batch();
     for (final p in payments.where((p) => p.studentId == studentId)) {
       batch.delete(_db.collection('payments').doc(p.id));
