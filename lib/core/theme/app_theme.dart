@@ -107,4 +107,7 @@ class AppTheme {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
+
+  // Friend's code compatibility
+  static ThemeData get light => lightTheme;
 }

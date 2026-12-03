@@ -1,5 +1,6 @@
 class AppStrings {
-  static const String appName = 'Hostel Management System';
+  static const String appName = 'HostelPro';
+  static const String tagline = 'One platform. Every hostel.';
 
   // Authentication
   static const String login = 'Login';
