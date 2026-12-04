@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
+import 'package:hostels_management_system/controllers/auth_controller.dart';
 import 'package:hostels_management_system/controllers/super_admin/super_admin_controller.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
@@ -16,6 +17,16 @@ class SuperAdminDashboard extends StatefulWidget {
 class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
   final SuperAdminController controller = Get.put(SuperAdminController());
 
+  final AuthController authController = Get.find<AuthController>();
+
+  final TextEditingController emailController = TextEditingController();
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -26,23 +37,32 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildWelcomeSection(),
+
+          const SizedBox(height: 24),
+
+          _buildEmailManagement(),
+
           const SizedBox(height: 32),
 
           _sectionTitle('Platform Overview'),
 
           const SizedBox(height: 18),
+
           _buildStatistics(),
 
           const SizedBox(height: 32),
+
           _buildHostelRegistrations(),
 
           const SizedBox(height: 24),
+
           _buildRecentActivities(),
         ],
       ),
     );
   }
 
+  // SECTION TITLE
   Widget _sectionTitle(String text) {
     return Row(
       children: [
@@ -78,7 +98,139 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // STATISTICS
+  // SUPER ADMIN EMAIL MANAGEMENT
+  Widget _buildEmailManagement() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.security_outlined,
+                  color: AppColors.primary,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Super Admin Email Management',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Update your account email securely',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+
+          TextField(
+            controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'New Gmail Address',
+              hintText: 'example@gmail.com',
+              prefixIcon: const Icon(Icons.email_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          Obx(
+            () => SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: authController.isLoading.value
+                    ? null
+                    : () async {
+                        await authController.updateAdminEmail(
+                          emailController.text,
+                        );
+                      },
+                icon: const Icon(Icons.send_outlined),
+                label: Text(
+                  authController.isLoading.value
+                      ? 'Please wait...'
+                      : 'Send Verification Email',
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          Obx(
+            () => SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: authController.isLoading.value
+                    ? null
+                    : () async {
+                        await authController.syncAdminEmailAfterVerification();
+                      },
+                icon: const Icon(Icons.verified_outlined),
+                label: const Text('Verify & Sync Email'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          const Text(
+            'First send the verification link. Verify your new Gmail inbox, '
+            'then return here and press Verify & Sync Email.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatistics() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -93,7 +245,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: 3,
+          itemCount: 5,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: 18,
@@ -112,17 +264,33 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
 
               case 1:
                 return _liveStatCard(
+                  'Active Hostels',
+                  controller.activeHostels,
+                  Icons.check_circle_outline,
+                  AppColors.success,
+                );
+
+              case 2:
+                return _liveStatCard(
                   'Total Owners',
                   controller.totalOwners,
                   Icons.people_outline,
                   AppColors.secondary,
                 );
 
+              case 3:
+                return _liveStatCard(
+                  'Active Owners',
+                  controller.activeOwners,
+                  Icons.verified_user_outlined,
+                  AppColors.info,
+                );
+
               default:
                 return _liveStatCard(
-                  'Total Admins',
-                  controller.totalAdmins,
-                  Icons.manage_accounts_outlined,
+                  'Total Residents',
+                  controller.totalResidents,
+                  Icons.people_alt_outlined,
                   AppColors.info,
                 );
             }
@@ -167,76 +335,162 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
 
   // HOSTEL REGISTRATIONS
   Widget _buildHostelRegistrations() {
-    return _buildEmptySection(
-      title: 'Recent Hostel Registrations',
-      icon: Icons.apartment_outlined,
-      message: 'No recent hostel registrations',
-      description: 'Newly registered hostels will appear here.',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('Recent Hostel Registrations'),
+        const SizedBox(height: 16),
+
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: controller.recentHostels,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(30),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return Text('Error loading hostels: ${snapshot.error}');
+            }
+
+            final docs = snapshot.data?.docs ?? [];
+
+            return Column(
+              children: docs.map((doc) {
+                final data = doc.data();
+
+                final name = data['name']?.toString() ?? 'Unnamed Hostel';
+                final owner = data['ownerName']?.toString() ?? 'Not provided';
+                final address = data['address']?.toString() ?? 'Not provided';
+                final email = data['email']?.toString() ?? 'Not provided';
+                final status = data['status']?.toString() ?? 'Pending';
+
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppDecor.card(radius: 14),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(16),
+                      leading: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.apartment_outlined,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      title: Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Owner: $owner'),
+                            Text('Address: $address'),
+                            Text('Email: $email'),
+                            Text('Status: $status'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
     );
   }
 
   // RECENT ACTIVITIES
   Widget _buildRecentActivities() {
-    return _buildEmptySection(
-      title: 'Recent Activities',
-      icon: Icons.history_rounded,
-      message: 'No recent activities',
-      description: 'System activities will appear here.',
-    );
-  }
-
-  // EMPTY SECTION
-  Widget _buildEmptySection({
-    required String title,
-    required IconData icon,
-    required String message,
-    required String description,
-  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle(title),
+        _sectionTitle('Recent Activities'),
         const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24),
-          decoration: AppDecor.card(),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryLight,
-                      shape: BoxShape.circle,
+
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: controller.recentActivities,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return Text('Error loading activities: ${snapshot.error}');
+            }
+
+            final docs = snapshot.data?.docs ?? [];
+
+            return Column(
+              children: docs.map((doc) {
+                final data = doc.data();
+
+                final action = data['action']?.toString() ?? 'Activity';
+                final description = data['description']?.toString() ?? '';
+                final performedBy =
+                    data['performedBy']?.toString() ?? 'Unknown';
+
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppDecor.card(radius: 14),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(16),
+                      leading: const CircleAvatar(
+                        backgroundColor: AppColors.primaryLight,
+                        child: Icon(
+                          Icons.history_rounded,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      title: Text(
+                        action,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (description.isNotEmpty) Text(description),
+                          Text('By: $performedBy'),
+                        ],
+                      ),
                     ),
-                    child: Icon(icon, size: 34, color: AppColors.primary),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    description,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                );
+              }).toList(),
+            );
+          },
         ),
       ],
     );
@@ -296,6 +550,7 @@ class _StatCard extends StatelessWidget {
               ),
             ],
           ),
+
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -308,6 +563,7 @@ class _StatCard extends StatelessWidget {
               ),
             ),
           ),
+
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(

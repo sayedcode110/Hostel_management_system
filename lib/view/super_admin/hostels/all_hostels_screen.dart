@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
@@ -24,6 +25,25 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     super.dispose();
   }
 
+  // SAVE SUPER ADMIN ACTIVITY
+  Future<void> _logActivity({
+    required String action,
+    required String description,
+  }) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+
+      await firestore.collection('activity_logs').add({
+        'action': action,
+        'description': description,
+        'performedBy': user?.email ?? user?.uid ?? 'Super Admin',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Activity log error: $e');
+    }
+  }
+
   // ADD / EDIT HOSTEL
   Future<void> saveHostel({
     String? hostelId,
@@ -32,15 +52,19 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     final nameController = TextEditingController(
       text: existingData?['name'] ?? '',
     );
+
     final addressController = TextEditingController(
       text: existingData?['address'] ?? '',
     );
+
     final phoneController = TextEditingController(
       text: existingData?['phone'] ?? '',
     );
+
     final emailController = TextEditingController(
       text: existingData?['email'] ?? '',
     );
+
     final ownerController = TextEditingController(
       text: existingData?['ownerName'] ?? '',
     );
@@ -159,6 +183,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
 
                           try {
                             if (hostelId == null) {
+                              // CREATE HOSTEL
                               hostelData['status'] = 'active';
                               hostelData['createdAt'] =
                                   FieldValue.serverTimestamp();
@@ -166,11 +191,26 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                               await firestore
                                   .collection('hostels')
                                   .add(hostelData);
+
+                              // LOG HOSTEL CREATION
+                              await _logActivity(
+                                action: 'Hostel Created',
+                                description:
+                                    'New hostel "${nameController.text.trim()}" was created.',
+                              );
                             } else {
+                              // UPDATE HOSTEL
                               await firestore
                                   .collection('hostels')
                                   .doc(hostelId)
                                   .update(hostelData);
+
+                              // LOG HOSTEL UPDATE
+                              await _logActivity(
+                                action: 'Hostel Updated',
+                                description:
+                                    'Hostel "${nameController.text.trim()}" was updated.',
+                              );
                             }
 
                             if (!dialogContext.mounted) return;
@@ -250,16 +290,19 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
+  // INPUT DECORATION
   InputDecoration _inputDecoration({
     String? label,
     String? hint,
     IconData? icon,
     Widget? suffix,
   }) {
-    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
+    OutlineInputBorder border(Color c, [double w = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: c, width: w),
+      );
+    }
 
     return InputDecoration(
       labelText: label,
@@ -282,6 +325,11 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
+      await _logActivity(
+        action: status == 'active' ? 'Hostel Activated' : 'Hostel Disabled',
+        description: 'Hostel ID: $hostelId status changed to $status.',
+      );
+
       if (!mounted) return;
 
       _showMessage(
@@ -297,7 +345,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     }
   }
 
-  // DELETE
+  // DELETE HOSTEL
   Future<void> deleteHostel(String hostelId, String hostelName) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -342,6 +390,11 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     try {
       await firestore.collection('hostels').doc(hostelId).delete();
 
+      await _logActivity(
+        action: 'Hostel Deleted',
+        description: 'Hostel "$hostelName" was deleted. ID: $hostelId',
+      );
+
       if (!mounted) return;
 
       _showMessage('Hostel deleted successfully');
@@ -353,7 +406,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     }
   }
 
-  // DETAILS
+  // HOSTEL DETAILS
   void showHostelDetails(Map<String, dynamic> data, String hostelId) {
     showDialog(
       context: context,
@@ -399,6 +452,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
+  // DETAIL ROW
   Widget _detailRow(String label, dynamic value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -449,7 +503,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
-  // MESSAGE
+  // SHOW MESSAGE
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -487,6 +541,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
+  // HOSTEL INFO LINE
   Widget _infoLine(IconData icon, String text) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -521,6 +576,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     final owner = (data['ownerName'] ?? '').toString();
     final phone = (data['phone'] ?? '').toString();
     final status = (data['status'] ?? 'active').toString().toLowerCase();
+
     final isActive = status == 'active';
     final statusColor = isActive ? AppColors.success : AppColors.error;
 
@@ -642,7 +698,9 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                 ),
                 const Spacer(),
                 TextButton.icon(
-                  onPressed: () => showHostelDetails(data, doc.id),
+                  onPressed: () {
+                    showHostelDetails(data, doc.id);
+                  },
                   icon: const Icon(Icons.visibility_outlined, size: 18),
                   label: const Text('Details'),
                 ),
@@ -654,6 +712,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     );
   }
 
+  // MAIN UI
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 600;
@@ -666,10 +725,16 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
           final docs = snapshot.data?.docs ?? [];
 
           int active = 0;
+
           for (final d in docs) {
             final data = d.data() as Map<String, dynamic>;
-            final s = (data['status'] ?? 'active').toString().toLowerCase();
-            if (s == 'active') active++;
+            final status = (data['status'] ?? 'active')
+                .toString()
+                .toLowerCase();
+
+            if (status == 'active') {
+              active++;
+            }
           }
 
           final filteredDocs = docs.where((doc) {
@@ -677,12 +742,14 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
 
             final name = (data['name'] ?? '').toString().toLowerCase();
             final address = (data['address'] ?? '').toString().toLowerCase();
+
             final status = (data['status'] ?? 'active')
                 .toString()
                 .toLowerCase();
 
             final matchesSearch =
                 name.contains(search) || address.contains(search);
+
             final matchesStatus =
                 statusFilter == 'all' || status == statusFilter;
 
@@ -690,6 +757,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
           }).toList();
 
           Widget content;
+
           if (snapshot.hasError) {
             content = _emptyState('Unable to load hostels. Please try again.');
           } else if (snapshot.connectionState == ConnectionState.waiting &&
@@ -708,11 +776,13 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
             content = LayoutBuilder(
               builder: (context, constraints) {
                 const spacing = 18.0;
+
                 final columns = constraints.maxWidth > 1100
                     ? 3
                     : constraints.maxWidth > 700
                     ? 2
                     : 1;
+
                 final cardWidth =
                     (constraints.maxWidth - spacing * (columns - 1)) / columns;
 
@@ -721,6 +791,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                   runSpacing: spacing,
                   children: filteredDocs.map((doc) {
                     final data = doc.data() as Map<String, dynamic>;
+
                     return _buildHostelCard(doc, data, cardWidth);
                   }).toList(),
                 );
@@ -771,6 +842,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                                 ? IconButton(
                                     onPressed: () {
                                       searchController.clear();
+
                                       setState(() {
                                         search = '';
                                       });

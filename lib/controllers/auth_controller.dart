@@ -8,9 +8,12 @@ class AuthController extends GetxController {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  final isLoading = false.obs;
+  final RxBool isLoading = false.obs;
 
-  // App start hone par logged-in user check
+  // Current Firebase user
+  User? get currentUser => _auth.currentUser;
+
+  // App Start: Check Logged-in User
   Future<String> getInitialRoute() async {
     final user = _auth.currentUser;
 
@@ -19,16 +22,27 @@ class AuthController extends GetxController {
     }
 
     try {
-      final doc = await _firestore.collection('users').doc(user.uid).get();
+      await user.reload();
+
+      final refreshedUser = _auth.currentUser;
+
+      if (refreshedUser == null) {
+        return AppRoutes.login;
+      }
+
+      final doc = await _firestore
+          .collection('users')
+          .doc(refreshedUser.uid)
+          .get();
 
       if (!doc.exists) {
         await _auth.signOut();
         return AppRoutes.login;
       }
 
-      final data = doc.data()!;
+      final data = doc.data();
 
-      if (data['status'] != 'active') {
+      if (data == null || data['status'] != 'active') {
         await _auth.signOut();
         return AppRoutes.login;
       }
@@ -41,8 +55,10 @@ class AuthController extends GetxController {
       }
 
       return route;
+    } on FirebaseAuthException {
+      return AppRoutes.login;
     } catch (e) {
-      // Network error par session sign-out nahi karni
+      // Network ya Firestore error par session delete nahi karni.
       return AppRoutes.login;
     }
   }
@@ -53,6 +69,8 @@ class AuthController extends GetxController {
       Get.snackbar('Error', 'Email aur password enter karo');
       return;
     }
+
+    if (isLoading.value) return;
 
     try {
       isLoading.value = true;
@@ -73,13 +91,13 @@ class AuthController extends GetxController {
 
       if (!doc.exists) {
         await _auth.signOut();
-        Get.snackbar('Error', 'User profile nahi mila');
+        Get.snackbar('Access Denied', 'User profile nahi mila');
         return;
       }
 
-      final data = doc.data()!;
+      final data = doc.data();
 
-      if (data['status'] != 'active') {
+      if (data == null || data['status'] != 'active') {
         await _auth.signOut();
         Get.snackbar('Access Denied', 'Account inactive hai');
         return;
@@ -97,16 +115,24 @@ class AuthController extends GetxController {
     } on FirebaseAuthException catch (e) {
       String message = 'Login failed';
 
-      if (e.code == 'user-not-found' ||
-          e.code == 'invalid-credential' ||
-          e.code == 'wrong-password') {
-        message = 'Email ya password incorrect hai';
-      } else if (e.code == 'invalid-email') {
-        message = 'Email address valid nahi hai';
-      } else if (e.code == 'user-disabled') {
-        message = 'Account disabled hai';
-      } else if (e.code == 'network-request-failed') {
-        message = 'Internet connection check karo';
+      switch (e.code) {
+        case 'user-not-found':
+        case 'invalid-credential':
+        case 'wrong-password':
+          message = 'Email ya password incorrect hai';
+          break;
+
+        case 'invalid-email':
+          message = 'Email address valid nahi hai';
+          break;
+
+        case 'user-disabled':
+          message = 'Account disabled hai';
+          break;
+
+        case 'network-request-failed':
+          message = 'Internet connection check karo';
+          break;
       }
 
       Get.snackbar('Login Error', message);
@@ -126,14 +152,172 @@ class AuthController extends GetxController {
       case 'owner':
         return AppRoutes.ownerLayout;
 
-      case 'admin':
-        return AppRoutes.adminDashboard;
-
       case 'user':
         return null;
 
       default:
-        return AppRoutes.login;
+        return null;
+    }
+  }
+
+  // Verify Current User Is Super Admin
+  Future<bool> _isSuperAdmin(User user) async {
+    final doc = await _firestore.collection('users').doc(user.uid).get();
+
+    if (!doc.exists) return false;
+
+    final data = doc.data();
+
+    return data != null &&
+        data['role'] == 'super_admin' &&
+        data['status'] == 'active';
+  }
+
+  // Super Admin Email Update Request
+  Future<void> updateAdminEmail(String newEmail) async {
+    final email = newEmail.trim().toLowerCase();
+
+    if (email.isEmpty || !GetUtils.isEmail(email)) {
+      Get.snackbar('Error', 'Valid email address enter karo');
+      return;
+    }
+
+    if (isLoading.value) return;
+
+    User? user;
+    DocumentReference<Map<String, dynamic>>? docRef;
+
+    try {
+      isLoading.value = true;
+
+      user = _auth.currentUser;
+
+      if (user == null) {
+        Get.snackbar('Error', 'Please login first');
+        return;
+      }
+
+      if (!await _isSuperAdmin(user)) {
+        Get.snackbar(
+          'Access Denied',
+          'Only active Super Admin can update email',
+        );
+        return;
+      }
+
+      if (user.email?.toLowerCase() == email) {
+        Get.snackbar('Error', 'Ye email already use ho rahi hai');
+        return;
+      }
+
+      docRef = _firestore.collection('users').doc(user.uid);
+
+      // Save pending email before sending verification.
+      await docRef.update({'pendingEmail': email});
+
+      await user.verifyBeforeUpdateEmail(email);
+
+      Get.snackbar(
+        'Verification Sent',
+        'New Gmail inbox mein verification link check karo.',
+      );
+    } on FirebaseAuthException catch (e) {
+      // Remove pending email if verification request fails.
+      if (docRef != null) {
+        try {
+          await docRef.update({'pendingEmail': FieldValue.delete()});
+        } catch (_) {
+          // Cleanup failure should not hide original error.
+        }
+      }
+
+      String message = e.message ?? 'Email update failed';
+
+      if (e.code == 'requires-recent-login') {
+        message = 'Security ke liye dobara login karo, phir try karo.';
+      } else if (e.code == 'email-already-in-use') {
+        message = 'Ye email kisi aur Firebase account mein use ho rahi hai.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Email address valid nahi hai.';
+      }
+
+      Get.snackbar('Email Update Error', message);
+    } catch (e) {
+      Get.snackbar('Error', 'Something went wrong: $e');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  // Sync Email After Verification
+  Future<void> syncAdminEmailAfterVerification() async {
+    if (isLoading.value) return;
+
+    try {
+      isLoading.value = true;
+
+      final user = _auth.currentUser;
+
+      if (user == null) {
+        Get.snackbar('Error', 'Please login first');
+        return;
+      }
+
+      // Refresh Firebase user information.
+      await user.reload();
+
+      final refreshedUser = _auth.currentUser;
+
+      if (refreshedUser == null || refreshedUser.email == null) {
+        Get.snackbar('Error', 'User information unavailable');
+        return;
+      }
+
+      if (!await _isSuperAdmin(refreshedUser)) {
+        Get.snackbar('Access Denied', 'Active Super Admin profile not found');
+        return;
+      }
+
+      final docRef = _firestore.collection('users').doc(refreshedUser.uid);
+
+      final doc = await docRef.get();
+
+      final data = doc.data();
+
+      if (data == null) {
+        Get.snackbar('Error', 'Firestore profile not found');
+        return;
+      }
+
+      final pendingEmail = data['pendingEmail'];
+
+      if (pendingEmail == null ||
+          refreshedUser.email!.toLowerCase() !=
+              pendingEmail.toString().toLowerCase()) {
+        Get.snackbar(
+          'Verification Pending',
+          'Pehle new Gmail ka verification link complete karo.',
+        );
+        return;
+      }
+
+      // Update Firestore only after Firebase email is verified
+      // through the verify-before-update-email process.
+      await docRef.update({
+        'email': refreshedUser.email,
+        'pendingEmail': FieldValue.delete(),
+      });
+
+      Get.snackbar(
+        'Success',
+        'Firebase aur Firestore email successfully synchronized.',
+      );
+    } on FirebaseAuthException catch (e) {
+      Get.snackbar('Error', e.message ?? 'Email sync failed');
+    } catch (e) {
+      Get.snackbar('Error', 'Email synchronization failed: $e');
+    } finally {
+      isLoading.value = false;
     }
   }
 

@@ -350,78 +350,85 @@ class _UsersScreenState extends State<UsersScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: AppDecor.card(radius: 14),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 10,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        onTap: () => showUserDetails(context, data, uid),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-          child: const Icon(Icons.person_outline, color: AppColors.primary),
-        ),
-        title: Text(
-          name.toString(),
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 10,
           ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                email.toString(),
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                'Role: $role',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          onTap: () => showUserDetails(context, data, uid),
+          leading: CircleAvatar(
+            backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+            child: const Icon(Icons.person_outline, color: AppColors.primary),
+          ),
+          title: Text(
+            name.toString(),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  email.toString(),
+                  style: const TextStyle(color: AppColors.textSecondary),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  status.toUpperCase(),
-                  style: TextStyle(
-                    color: statusColor,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
+                const SizedBox(height: 3),
+                Text(
+                  'Role: $role',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    status.toUpperCase(),
+                    style: TextStyle(
+                      color: statusColor,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          trailing: PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+            onSelected: (value) => updateStatus(uid, value),
+            itemBuilder: (context) => [
+              if (status != 'active')
+                const PopupMenuItem(
+                  value: 'active',
+                  child: Text('Activate User'),
+                ),
+              if (status != 'disabled')
+                const PopupMenuItem(
+                  value: 'disabled',
+                  child: Text('Disable User'),
+                ),
             ],
           ),
-        ),
-        trailing: PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
-          onSelected: (value) => updateStatus(uid, value),
-          itemBuilder: (context) => [
-            if (status != 'active')
-              const PopupMenuItem(
-                value: 'active',
-                child: Text('Activate User'),
-              ),
-            if (status != 'disabled')
-              const PopupMenuItem(
-                value: 'disabled',
-                child: Text('Disable User'),
-              ),
-          ],
         ),
       ),
     );
