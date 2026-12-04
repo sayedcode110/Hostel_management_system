@@ -29,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _submit() {
+    if (authController.isLoading.value) return; // ignore double taps
     if (formKey.currentState!.validate()) {
       authController.login(
         emailController.text.trim(),

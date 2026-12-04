@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../controllers/owner/hostel_store.dart';
@@ -21,6 +22,15 @@ class _Activity {
     required this.date,
     required this.color,
   });
+}
+
+/// One slice of a donut chart.
+class _Slice {
+  final String label;
+  final double value;
+  final Color color;
+
+  const _Slice(this.label, this.value, this.color);
 }
 
 class OwnerDashboard extends StatefulWidget {
@@ -145,7 +155,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                                   crossAxisCount: columns,
                                   crossAxisSpacing: 18,
                                   mainAxisSpacing: 18,
-                                  mainAxisExtent: 230, // was 200
+                                  mainAxisExtent: 230,
                                 ),
                             itemBuilder: (context, index) {
                               final item = statistics[index];
@@ -163,13 +173,11 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                         },
                       ),
                       const SizedBox(height: 32),
-                      _sectionTitle('Room Occupancy'),
+                      _sectionTitle('Analytics'),
                       const SizedBox(height: 16),
-                      _buildOccupancyCard(),
-                      const SizedBox(height: 32),
-                      _sectionTitle('Rent Collection'),
-                      const SizedBox(height: 16),
-                      _buildCollectionCard(),
+                      _buildDonutRow(),
+                      const SizedBox(height: 18),
+                      _buildMonthlyBarCard(),
                       const SizedBox(height: 32),
                       _sectionTitle('Recent Activities'),
                       const SizedBox(height: 16),
@@ -206,6 +214,350 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ),
         ),
       ],
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Charts
+  // ------------------------------------------------------------------
+
+  /// Two donut charts: bed occupancy and rent status of students.
+  Widget _buildDonutRow() {
+    final occupancy = _chartCard(
+      title: 'Bed Occupancy',
+      subtitle: '${store.occupiedBeds} of ${store.totalBeds} beds in use',
+      slices: [
+        _Slice('Occupied', store.occupiedBeds.toDouble(), AppColors.primary),
+        _Slice('Available', store.availableBeds.toDouble(), AppColors.success),
+      ],
+      centerTop: '${store.occupiedBeds}',
+      centerBottom: 'occupied',
+    );
+
+    final rent = _chartCard(
+      title: 'Rent Status (${store.currentMonthLabel})',
+      subtitle:
+          'Collected ${formatRs(store.collectedRevenue)} · Pending ${formatRs(store.pendingRevenue)}',
+      slices: [
+        _Slice('Paid', store.fullyPaidCount.toDouble(), AppColors.success),
+        _Slice('Partial', store.partialCount.toDouble(), Colors.blue),
+        _Slice('Pending', store.unpaidCount.toDouble(), Colors.orange),
+      ],
+      centerTop:
+          '${store.fullyPaidCount + store.partialCount + store.unpaidCount}',
+      centerBottom: 'students',
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth > 800) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: occupancy),
+              const SizedBox(width: 18),
+              Expanded(child: rent),
+            ],
+          );
+        }
+        return Column(children: [occupancy, const SizedBox(height: 18), rent]);
+      },
+    );
+  }
+
+  /// A card with a donut chart on the left and a legend on the right.
+  Widget _chartCard({
+    required String title,
+    required String subtitle,
+    required List<_Slice> slices,
+    required String centerTop,
+    required String centerBottom,
+  }) {
+    final total = slices.fold<double>(0, (sum, s) => sum + s.value);
+
+    // No data yet: draw a grey ring instead of an empty chart.
+    final sections = total == 0
+        ? [
+            PieChartSectionData(
+              value: 1,
+              color: AppColors.border,
+              title: '',
+              radius: 26,
+            ),
+          ]
+        : [
+            for (final s in slices)
+              if (s.value > 0)
+                PieChartSectionData(
+                  value: s.value,
+                  color: s.color,
+                  title: '',
+                  radius: 26,
+                ),
+          ];
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: AppDecor.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              SizedBox(
+                height: 170,
+                width: 170,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    PieChart(
+                      PieChartData(
+                        sections: sections,
+                        centerSpaceRadius: 54,
+                        sectionsSpace: total == 0 ? 0 : 3,
+                        startDegreeOffset: -90,
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          centerTop,
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          centerBottom,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 22),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final s in slices)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: s.color,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.label,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${s.value.toInt()}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Rent collected per month for the last 6 months (from real payments).
+  Widget _buildMonthlyBarCard() {
+    const shortMonths = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    final now = DateTime.now();
+    final keys = <String>[];
+    final labels = <String>[];
+    for (var i = 5; i >= 0; i--) {
+      final d = DateTime(now.year, now.month - i, 1);
+      keys.add('${d.year}-${d.month.toString().padLeft(2, '0')}');
+      labels.add(shortMonths[d.month - 1]);
+    }
+
+    final totals = <String, int>{for (final k in keys) k: 0};
+    for (final p in store.payments) {
+      if (totals.containsKey(p.month)) {
+        totals[p.month] = totals[p.month]! + p.amount;
+      }
+    }
+
+    final values = keys.map((k) => totals[k]!.toDouble()).toList();
+    final maxValue = values.fold<double>(0, (m, v) => v > m ? v : m);
+    final maxY = maxValue == 0 ? 1000.0 : maxValue * 1.25;
+    final interval = maxY / 4;
+
+    String compact(double v) {
+      if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
+      if (v >= 1000) return '${(v / 1000).toStringAsFixed(0)}k';
+      return v.toStringAsFixed(0);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: AppDecor.card(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Rent Collected per Month',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Last 6 months, from recorded payments',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 240,
+            child: BarChart(
+              BarChartData(
+                maxY: maxY,
+                alignment: BarChartAlignment.spaceAround,
+                borderData: FlBorderData(show: false),
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: interval,
+                  getDrawingHorizontalLine: (_) =>
+                      FlLine(color: AppColors.border, strokeWidth: 1),
+                ),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 46,
+                      interval: interval,
+                      getTitlesWidget: (value, meta) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Text(
+                          compact(value),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 30,
+                      getTitlesWidget: (value, meta) {
+                        final i = value.toInt();
+                        if (i < 0 || i >= labels.length) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            labels[i],
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                barGroups: [
+                  for (var i = 0; i < values.length; i++)
+                    BarChartGroupData(
+                      x: i,
+                      barRods: [
+                        BarChartRodData(
+                          toY: values[i],
+                          width: 26,
+                          color: i == values.length - 1
+                              ? AppColors.primary
+                              : AppColors.primary.withValues(alpha: 0.45),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(8),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -306,197 +658,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           ? '${store.hostelName}  ·  Live snapshot of your hostel'
           : 'Live snapshot of your hostel business',
       trailing: HeroBanner.datePill(),
-    );
-  }
-
-  Widget _buildOccupancyCard() {
-    final percent = (store.occupancyRate * 100).round();
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: AppDecor.card(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Bed Occupancy Rate',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '$percent%',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: store.occupancyRate.clamp(0.0, 1.0),
-              minHeight: 12,
-              backgroundColor: AppColors.primaryLight,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${store.occupiedBeds} Occupied Beds',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                '${store.availableBeds} Available Beds',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ---------- Rent collection card (same data as Payments screen) ----------
-  Widget _buildCollectionCard() {
-    final expected = store.monthlyRevenue;
-    final progress = expected == 0
-        ? 0.0
-        : (store.collectedRevenue / expected).clamp(0.0, 1.0);
-    final percent = (progress * 100).round();
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: AppDecor.card(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Rent for ${store.currentMonthLabel}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '$percent%',
-                  style: const TextStyle(
-                    color: AppColors.success,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 12,
-              backgroundColor: AppColors.success.withValues(alpha: 0.12),
-              color: AppColors.success,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 16,
-            runSpacing: 4,
-            children: [
-              Text(
-                'Collected ${formatRs(store.collectedRevenue)}',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                'Pending ${formatRs(store.pendingRevenue)}',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              _countChip('${store.fullyPaidCount} Paid', AppColors.success),
-              _countChip('${store.partialCount} Partial', Colors.blue),
-              _countChip('${store.unpaidCount} Pending', Colors.orange),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _countChip(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
-        ),
-      ),
     );
   }
 

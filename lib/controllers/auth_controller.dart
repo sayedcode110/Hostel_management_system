@@ -28,19 +28,13 @@ class AuthController extends GetxController {
 
       final data = doc.data()!;
 
-      if (data['status'] != 'active') {
+      // status, role aur hostel_admin ki hostel_id check
+      if (_accessError(data) != null) {
         await _auth.signOut();
         return AppRoutes.login;
       }
 
-      final route = _getDashboardRoute(data['role']);
-
-      if (route == null) {
-        await _auth.signOut();
-        return AppRoutes.login;
-      }
-
-      return route;
+      return _getDashboardRoute(data['role'])!;
     } catch (e) {
       // Network error par session sign-out nahi karni
       return AppRoutes.login;
@@ -49,6 +43,8 @@ class AuthController extends GetxController {
 
   // Firebase Login
   Future<void> login(String email, String password) async {
+    if (isLoading.value) return;
+
     if (email.trim().isEmpty || password.isEmpty) {
       Get.snackbar('Error', 'Email aur password enter karo');
       return;
@@ -79,21 +75,14 @@ class AuthController extends GetxController {
 
       final data = doc.data()!;
 
-      if (data['status'] != 'active') {
+      final error = _accessError(data);
+      if (error != null) {
         await _auth.signOut();
-        Get.snackbar('Access Denied', 'Account inactive hai');
+        Get.snackbar('Access Denied', error);
         return;
       }
 
-      final route = _getDashboardRoute(data['role']);
-
-      if (route == null) {
-        await _auth.signOut();
-        Get.snackbar('Access Denied', 'User role configured nahi hai');
-        return;
-      }
-
-      Get.offAllNamed(route);
+      Get.offAllNamed(_getDashboardRoute(data['role'])!);
     } on FirebaseAuthException catch (e) {
       String message = 'Login failed';
 
@@ -117,6 +106,30 @@ class AuthController extends GetxController {
     }
   }
 
+  /// Returns null if this user may enter the app, otherwise the message
+  /// to show. Used by both login() and getInitialRoute().
+  String? _accessError(Map<String, dynamic> data) {
+    if (data['status'] != 'active') {
+      return 'Account inactive hai';
+    }
+
+    final role = data['role'];
+
+    if (_getDashboardRoute(role) == null) {
+      return 'User role configured nahi hai';
+    }
+
+    // Hostel admin must be tied to a hostel
+    if (role == 'hostel_admin') {
+      final hid = data['hostel_id'];
+      if (hid is! String || hid.isEmpty) {
+        return 'Is admin ko koi hostel assign nahi hai';
+      }
+    }
+
+    return null;
+  }
+
   // Role-Based Routing
   String? _getDashboardRoute(dynamic role) {
     switch (role) {
@@ -126,6 +139,11 @@ class AuthController extends GetxController {
       case 'owner':
         return AppRoutes.ownerLayout;
 
+      // Owner ka banaya hua hostel admin: SAME owner panel,
+      // HostelStore role ke hisaab se data aur permissions load karta hai.
+      case 'hostel_admin':
+        return AppRoutes.ownerLayout;
+
       case 'admin':
         return AppRoutes.adminDashboard;
 
@@ -133,7 +151,9 @@ class AuthController extends GetxController {
         return null;
 
       default:
-        return AppRoutes.login;
+        // Unknown role: deny (pehle yahan login return hota tha, jis se
+        // user sign-in reh kar login screen par atak jata tha)
+        return null;
     }
   }
 

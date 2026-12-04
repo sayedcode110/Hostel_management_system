@@ -24,9 +24,8 @@ class SidebarItem {
 }
 
 /// Deep-green gradient sidebar with gold logo tile and gold-outlined
-/// active item. The user card at the bottom shows the profile photo (with a
-/// camera badge to change it), the owner name with a Logout button beside it,
-/// and an Edit info button that opens the Hostel Information page.
+/// active item. The user card at the bottom shows the profile photo, the
+/// name + role, a Logout button, and (owner only) an Edit info button.
 class AppSidebar extends StatelessWidget {
   final String appName;
   final String userName;
@@ -35,16 +34,13 @@ class AppSidebar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onItemSelected;
 
-  /// Opens the info screen (e.g. Hostel Information). Used by the name area
-  /// and the Edit profile button. Null = no Edit profile button.
   final VoidCallback? onProfileTap;
-
-  /// True while the profile page is open, highlights the user card.
   final bool profileSelected;
-
-  /// Custom logout. Null = default logout (stops Firestore listeners,
-  /// signs out and goes to the login screen).
   final Future<void> Function()? onLogout;
+
+  /// Show the "Edit info" button. Null = decided by the role
+  /// (owner: yes, hostel admin: no).
+  final bool? showEditInfo;
 
   const AppSidebar({
     super.key,
@@ -57,6 +53,7 @@ class AppSidebar extends StatelessWidget {
     this.onProfileTap,
     this.profileSelected = false,
     this.onLogout,
+    this.showEditInfo,
   });
 
   Future<void> _confirmLogout(BuildContext context) async {
@@ -86,8 +83,6 @@ class AppSidebar extends StatelessWidget {
   }
 
   Future<void> _defaultLogout() async {
-    // Stop the Firestore listeners first, so they don't throw
-    // permission errors after sign-out.
     await HostelStore.instance.stop();
 
     if (Get.isRegistered<AuthController>()) {
@@ -103,8 +98,10 @@ class AppSidebar extends StatelessWidget {
     final initial = appName.isNotEmpty ? appName[0].toUpperCase() : 'H';
     final userInitial = userName.isNotEmpty ? userName[0].toUpperCase() : '?';
 
-    // Opens Hostel Information. Uses onProfileTap if given, otherwise the
-    // owner-panel callback set by OwnerLayout (OwnerNav.openHostelInfo).
+    final store = HostelStore.instance;
+    final canEdit = showEditInfo ?? store.canEditHostelInfo;
+    final roleText = userRole.isNotEmpty ? userRole : store.roleLabel;
+
     final VoidCallback openInfo =
         onProfileTap ??
         OwnerNav.openHostelInfo ??
@@ -248,7 +245,7 @@ class AppSidebar extends StatelessWidget {
               },
             ),
           ),
-          // User card: photo + name + logout, then Edit profile button
+          // User card
           Container(
             margin: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -267,25 +264,39 @@ class AppSidebar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 6, 10),
+                  padding: EdgeInsets.fromLTRB(14, 14, 6, canEdit ? 10 : 14),
                   child: Row(
                     children: [
-                      // Photo + name (not clickable; camera badge changes photo)
                       _SidebarAvatar(initial: userInitial),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          userName.isEmpty ? 'Loading...' : userName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              userName.isEmpty ? 'Loading...' : userName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              roleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFFACC15),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      // Logout beside the owner name
                       IconButton(
                         tooltip: 'Log out',
                         icon: const Icon(Icons.logout, color: Colors.white70),
@@ -294,26 +305,26 @@ class AppSidebar extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Edit info -> opens the Hostel Information page
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: openInfo,
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('Edit info'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Color(0xFFD4B53A)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                if (canEdit)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: openInfo,
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Edit info'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFD4B53A)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -324,7 +335,6 @@ class AppSidebar extends StatelessWidget {
 }
 
 /// Profile photo with a small camera badge to change it.
-/// Reads the photo live from users/{uid}.profileImage in Firestore.
 class _SidebarAvatar extends StatefulWidget {
   final String initial;
   const _SidebarAvatar({required this.initial});
@@ -399,7 +409,6 @@ class _SidebarAvatarState extends State<_SidebarAvatar> {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
 
-    // Fixed size so the badge stays inside the tappable area.
     return SizedBox(
       width: 44,
       height: 44,
