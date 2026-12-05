@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/room_model.dart';
@@ -33,6 +34,28 @@ String formatRs(int value) {
     b.write(s[i]);
   }
   return 'Rs. $b';
+}
+
+// ---------- Roles ----------
+const roleOwner = 'owner';
+const roleHostelAdmin = 'hostel_admin';
+
+class HostelAdmin {
+  final String uid;
+  final String fullName;
+  final String email;
+  final String phone;
+  final bool active;
+  final DateTime createdAt;
+
+  const HostelAdmin({
+    required this.uid,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.active,
+    required this.createdAt,
+  });
 }
 
 // ---------- Payment models ----------
@@ -84,6 +107,41 @@ class PaymentRecord {
   });
 }
 
+// ---------- Flag models ----------
+const flagCategories = [
+  'Unpaid rent',
+  'Property damage',
+  'Misbehavior / fights',
+  'Rule violation',
+  'Fake documents',
+  'Other',
+];
+
+/// Keeps digits only, so "41301-1234567-1" and "4130112345671" match.
+String normalizeCnic(String v) => v.replaceAll(RegExp(r'[^0-9]'), '');
+
+class StudentFlag {
+  final String id;
+  final String hostelId;
+  final String hostelName;
+  final String cnic;
+  final String studentName;
+  final String category;
+  final String reason;
+  final DateTime flaggedAt;
+
+  const StudentFlag({
+    required this.id,
+    required this.hostelId,
+    required this.hostelName,
+    required this.cnic,
+    required this.studentName,
+    required this.category,
+    required this.reason,
+    required this.flaggedAt,
+  });
+}
+
 class HostelStore extends ChangeNotifier {
   HostelStore._();
   static final HostelStore instance = HostelStore._();
@@ -95,11 +153,21 @@ class HostelStore extends ChangeNotifier {
   final List<Student> students = [];
   final List<PaymentRecord> payments = [];
 
+  /// Flags from ALL hostels (matched by CNIC).
+  final List<StudentFlag> flags = [];
+
+  /// Hostel admins of this hostel (only loaded for the owner).
+  final List<HostelAdmin> admins = [];
+
   bool isLoading = true;
   String? error;
 
+  /// Display name of the logged-in person (owner OR admin).
   String ownerName = '';
   String? hostelId;
+
+  /// 'owner' or 'hostel_admin'
+  String role = roleOwner;
 
   // Expanded Hostel Details
   String hostelName = '';
@@ -112,6 +180,16 @@ class HostelStore extends ChangeNotifier {
   bool _roomsLoaded = false;
   bool _studentsLoaded = false;
   bool _paymentsLoaded = false;
+
+  // ---------- Permissions ----------
+  bool get isOwner => role == roleOwner;
+  bool get isHostelAdmin => role == roleHostelAdmin;
+  String get roleLabel => isOwner ? 'Owner' : 'Hostel Admin';
+
+  bool get canEditHostelInfo => isOwner;
+  bool get canManageAdmins => isOwner;
+  bool get canDeleteRoom => isOwner;
+  bool get canDeletePayment => isOwner;
 
   // ---------- Start / stop ----------
   Future<void> start() async {
@@ -128,6 +206,16 @@ class HostelStore extends ChangeNotifier {
       final userDoc = await _db.collection('users').doc(uid).get();
       final userData = userDoc.data();
 
+      // Disabled account check (uses `status`, same as the login check)
+      final st = userData?['status'];
+      if (userData?['active'] == false || (st != null && st != 'active')) {
+        throw 'This account has been disabled. Contact the hostel owner.';
+      }
+
+      role = (userData?['role'] as String?) == roleHostelAdmin
+          ? roleHostelAdmin
+          : roleOwner;
+
       ownerName =
           (userData?['full_name'] as String?) ??
           (userData?['full name'] as String?) ??
@@ -137,8 +225,8 @@ class HostelStore extends ChangeNotifier {
       final fromUser = userData?['hostel_id'] ?? userData?['hostelId'];
       hostelId = (fromUser is String && fromUser.isNotEmpty) ? fromUser : null;
 
-      // 2) Fallback
-      if (hostelId == null) {
+      // 2) Fallback (OWNERS only). Admins are strictly tied to hostel_id.
+      if (hostelId == null && isOwner) {
         final h = await _db
             .collection('hostels')
             .where('owner_id', isEqualTo: uid)
@@ -149,7 +237,11 @@ class HostelStore extends ChangeNotifier {
         }
       }
 
-      if (hostelId == null) throw 'No hostel assigned to this owner';
+      if (hostelId == null) {
+        throw isOwner
+            ? 'No hostel assigned to this owner'
+            : 'No hostel assigned to this admin';
+      }
 
       // 3) Fetch full hostel doc
       final hostelDoc = await _db.collection('hostels').doc(hostelId).get();
@@ -168,8 +260,8 @@ class HostelStore extends ChangeNotifier {
         hostelFacilities = List<String>.from(hd['facilities'] ?? []);
       }
 
-      print(
-        "DEBUG: Found Hostel -> ID: $hostelId, Name: $hostelName, Owner: $ownerName",
+      debugPrint(
+        'Hostel -> ID: $hostelId, Name: $hostelName, User: $ownerName, Role: $role',
       );
 
       // 4) Live rooms stream
@@ -218,8 +310,38 @@ class HostelStore extends ChangeNotifier {
               _doneLoading();
             }, onError: _onError),
       );
+
+      // 7) Live flags stream (all hostels, so cross-hostel warnings work).
+      // Errors here are NOT fatal: the rest of the app keeps working.
+      _subs.add(
+        _db.collection('student_flags').snapshots().listen((snap) {
+          flags
+            ..clear()
+            ..addAll(snap.docs.map(_flagFromDoc));
+          flags.sort((a, b) => b.flaggedAt.compareTo(a.flaggedAt));
+          notifyListeners();
+        }, onError: (e) => debugPrint('Flags stream error: $e')),
+      );
+
+      // 8) Live admins stream (OWNER only). Not fatal on error.
+      if (isOwner) {
+        _subs.add(
+          _db
+              .collection('users')
+              .where('hostel_id', isEqualTo: hostelId)
+              .where('role', isEqualTo: roleHostelAdmin)
+              .snapshots()
+              .listen((snap) {
+                admins
+                  ..clear()
+                  ..addAll(snap.docs.map(_adminFromDoc));
+                admins.sort((a, b) => a.fullName.compareTo(b.fullName));
+                notifyListeners();
+              }, onError: (e) => debugPrint('Admins stream error: $e')),
+        );
+      }
     } catch (e) {
-      print("DEBUG ERROR: $e");
+      debugPrint('HostelStore start error: $e');
       _onError(e);
     }
   }
@@ -232,10 +354,13 @@ class HostelStore extends ChangeNotifier {
     rooms.clear();
     students.clear();
     payments.clear();
+    flags.clear();
+    admins.clear();
     _roomsLoaded = false;
     _studentsLoaded = false;
     _paymentsLoaded = false;
     hostelId = null;
+    role = roleOwner;
     ownerName = '';
     hostelName = '';
     hostelAddress = '';
@@ -243,6 +368,12 @@ class HostelStore extends ChangeNotifier {
     hostelPhone = '';
     hostelDescription = '';
     hostelFacilities.clear();
+  }
+
+  /// Stops all listeners and signs the user out.
+  Future<void> logout() async {
+    await stop();
+    await FirebaseAuth.instance.signOut();
   }
 
   void _doneLoading() {
@@ -301,6 +432,37 @@ class HostelStore extends ChangeNotifier {
     );
   }
 
+  StudentFlag _flagFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    final t = m['flaggedAt'];
+    return StudentFlag(
+      id: d.id,
+      hostelId: (m['hostelId'] ?? '').toString(),
+      hostelName: (m['hostelName'] ?? '').toString(),
+      cnic: (m['cnic'] ?? '').toString(),
+      studentName: (m['studentName'] ?? '').toString(),
+      category: (m['category'] ?? '').toString(),
+      reason: (m['reason'] ?? '').toString(),
+      flaggedAt: t is Timestamp ? t.toDate() : DateTime.now(),
+    );
+  }
+
+  HostelAdmin _adminFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    final t = m['created_at'];
+    return HostelAdmin(
+      uid: d.id,
+      fullName: (m['full_name'] ?? '').toString(),
+      email: (m['email'] ?? '').toString(),
+      phone: (m['phone'] ?? '').toString(),
+      // `status` is the source of truth (same field the login checks).
+      active: m['status'] == null
+          ? m['active'] != false
+          : m['status'] == 'active',
+      createdAt: t is Timestamp ? t.toDate() : DateTime.now(),
+    );
+  }
+
   int _toInt(dynamic v) {
     if (v is num) return v.toInt();
     if (v is String) return int.tryParse(v.trim()) ?? 0;
@@ -341,13 +503,11 @@ class HostelStore extends ChangeNotifier {
   }
 
   // ---------- Payments (per month, partial allowed) ----------
-  /// e.g. "2026-12". Recomputed on every call, so it rolls over automatically.
   String get currentMonthKey {
     final n = DateTime.now();
     return '${n.year}-${n.month.toString().padLeft(2, '0')}';
   }
 
-  /// e.g. "December 2026"
   String get currentMonthLabel {
     const names = [
       'January',
@@ -367,18 +527,14 @@ class HostelStore extends ChangeNotifier {
     return '${names[n.month - 1]} ${n.year}';
   }
 
-  /// Monthly rent of the student's current room.
   int rentOf(Student s) => roomById(s.roomId)?.rentPerBed ?? 0;
 
-  /// This month's payment records of one student (newest first).
   List<PaymentRecord> paymentsOf(String studentId) => payments
       .where((p) => p.studentId == studentId && p.month == currentMonthKey)
       .toList();
 
-  /// Total received from the student this month.
   int paidOf(Student s) => paymentsOf(s.id).fold(0, (sum, p) => sum + p.amount);
 
-  /// Rent still pending for the student this month.
   int remainingOf(Student s) {
     final r = rentOf(s) - paidOf(s);
     return r < 0 ? 0 : r;
@@ -395,7 +551,6 @@ class HostelStore extends ChangeNotifier {
   int get partialCount => _assigned.where(isPartial).length;
   int get unpaidCount => _assigned.where(isUnpaid).length;
 
-  /// Rent actually collected this month (never more than the rent).
   int get collectedRevenue {
     var total = 0;
     for (final s in _assigned) {
@@ -433,12 +588,165 @@ class HostelStore extends ChangeNotifier {
       'method': method.name,
       'note': note.trim(),
       'paidAt': Timestamp.now(),
+      'recordedBy': FirebaseAuth.instance.currentUser?.uid,
+      'recordedByName': ownerName,
     });
     return null;
   }
 
   Future<void> deletePayment(String paymentId) async {
+    if (!canDeletePayment) return;
     await _db.collection('payments').doc(paymentId).delete();
+  }
+
+  // ---------- Flags (matched by CNIC, across all hostels) ----------
+  List<StudentFlag> flagsForCnic(String cnic) {
+    final c = normalizeCnic(cnic);
+    if (c.length != 13) return [];
+    return flags.where((f) => f.cnic == c).toList();
+  }
+
+  List<StudentFlag> flagsFor(Student s) => flagsForCnic(s.cnic);
+
+  List<StudentFlag> otherHostelFlagsFor(Student s) =>
+      flagsFor(s).where((f) => f.hostelId != hostelId).toList();
+
+  StudentFlag? ownFlagFor(Student s) {
+    for (final f in flagsFor(s)) {
+      if (f.hostelId == hostelId) return f;
+    }
+    return null;
+  }
+
+  bool isFlagged(Student s) => flagsFor(s).isNotEmpty;
+
+  Future<String?> flagStudent({
+    required Student student,
+    required String category,
+    required String reason,
+  }) async {
+    if (hostelId == null) return 'No hostel found';
+    final cnic = normalizeCnic(student.cnic);
+    if (cnic.length != 13) {
+      return 'Add a valid 13-digit CNIC to this student first';
+    }
+    if (reason.trim().length < 10) {
+      return 'Write a clear reason (at least 10 characters)';
+    }
+
+    await _db.collection('student_flags').doc('${hostelId}_$cnic').set({
+      'cnic': cnic,
+      'studentName': student.fullName,
+      'hostelId': hostelId,
+      'hostelName': hostelName,
+      'category': category,
+      'reason': reason.trim(),
+      'flaggedAt': Timestamp.now(),
+    });
+    return null;
+  }
+
+  Future<void> removeFlag(Student student) async {
+    final own = ownFlagFor(student);
+    if (own == null) return;
+    await _db.collection('student_flags').doc(own.id).delete();
+  }
+
+  // ---------- Hostel admins (OWNER only) ----------
+  static const _secondaryAppName = 'adminCreator';
+
+  /// A second Firebase app, so creating the admin's login does NOT sign the
+  /// owner out of the main app.
+  Future<FirebaseApp> _secondaryApp() async {
+    try {
+      return Firebase.app(_secondaryAppName);
+    } catch (_) {
+      return Firebase.initializeApp(
+        name: _secondaryAppName,
+        options: Firebase.app().options,
+      );
+    }
+  }
+
+  /// Returns null on success, or an error message to show the user.
+  Future<String?> createAdmin({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    if (!canManageAdmins) return 'Only the owner can add admins';
+    if (hostelId == null) return 'No hostel found';
+    if (fullName.trim().isEmpty) return 'Enter the admin name';
+    final mail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
+      return 'Enter a valid email';
+    }
+    if (password.length < 6) return 'Password must be at least 6 characters';
+
+    final ownerUid = FirebaseAuth.instance.currentUser?.uid;
+    FirebaseAuth? secondaryAuth;
+    try {
+      final app = await _secondaryApp();
+      secondaryAuth = FirebaseAuth.instanceFor(app: app);
+
+      final cred = await secondaryAuth.createUserWithEmailAndPassword(
+        email: mail,
+        password: password,
+      );
+      final newUid = cred.user!.uid;
+
+      // Written with the OWNER's session (main app).
+      await _db.collection('users').doc(newUid).set({
+        'full_name': fullName.trim(),
+        'email': mail,
+        'phone': phone.trim(),
+        'role': roleHostelAdmin,
+        'hostel_id': hostelId,
+        'status': 'active', // required by AuthController login check
+        'active': true,
+        'created_by': ownerUid,
+        'created_at': Timestamp.now(),
+      });
+      return null;
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'email-already-in-use':
+          return 'This email is already registered';
+        case 'invalid-email':
+          return 'Enter a valid email';
+        case 'weak-password':
+          return 'Password is too weak';
+        default:
+          return e.message ?? 'Could not create the admin account';
+      }
+    } catch (e) {
+      return 'Could not create admin: $e';
+    } finally {
+      try {
+        await secondaryAuth?.signOut();
+      } catch (_) {}
+    }
+  }
+
+  /// Disable / re-enable an admin. A disabled admin cannot log in.
+  Future<void> setAdminActive(String adminUid, bool active) async {
+    if (!canManageAdmins) return;
+    await _db.collection('users').doc(adminUid).update({
+      'active': active,
+      'status': active ? 'active' : 'inactive',
+    });
+  }
+
+  /// Sends a password-reset email to the admin.
+  Future<String?> sendAdminPasswordReset(String email) async {
+    if (!canManageAdmins) return 'Only the owner can do this';
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return e.message ?? 'Could not send reset email';
+    }
   }
 
   // ---------- Actions ----------
@@ -449,7 +757,7 @@ class HostelStore extends ChangeNotifier {
     required String description,
     required List<String> facilities,
   }) async {
-    if (hostelId == null) return;
+    if (hostelId == null || !canEditHostelInfo) return;
 
     await _db.collection('hostels').doc(hostelId).update({
       'hostel_name': name,
@@ -508,7 +816,8 @@ class HostelStore extends ChangeNotifier {
   }
 
   Future<void> removeStudent(String studentId) async {
-    // Delete this student's payment records too.
+    // Payments of this student are deleted too.
+    // Flags are kept on purpose: they must survive after the student leaves.
     final batch = _db.batch();
     for (final p in payments.where((p) => p.studentId == studentId)) {
       batch.delete(_db.collection('payments').doc(p.id));
@@ -538,6 +847,7 @@ class HostelStore extends ChangeNotifier {
   }
 
   Future<bool> deleteRoom(String roomId) async {
+    if (!canDeleteRoom) return false;
     if (occupantsOf(roomId).isNotEmpty) return false;
     await _db.collection('rooms').doc(roomId).delete();
     return true;

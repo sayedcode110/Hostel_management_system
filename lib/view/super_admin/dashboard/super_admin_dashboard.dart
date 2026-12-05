@@ -1,34 +1,18 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hostels_management_system/controllers/auth_controller.dart';
 import 'package:hostels_management_system/controllers/super_admin/super_admin_controller.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
 
-class SuperAdminDashboard extends StatefulWidget {
+class SuperAdminDashboard extends StatelessWidget {
   const SuperAdminDashboard({super.key});
 
   @override
-  State<SuperAdminDashboard> createState() => _SuperAdminDashboardState();
-}
-
-class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
-  final SuperAdminController controller = Get.put(SuperAdminController());
-
-  final AuthController authController = Get.find<AuthController>();
-
-  final TextEditingController emailController = TextEditingController();
-
-  @override
-  void dispose() {
-    emailController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final controller = Get.put(SuperAdminController());
+
     return SingleChildScrollView(
       padding: EdgeInsets.all(
         MediaQuery.of(context).size.width < 600 ? 16 : 28,
@@ -38,31 +22,26 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         children: [
           _buildWelcomeSection(),
 
-          const SizedBox(height: 24),
-
-          _buildEmailManagement(),
-
           const SizedBox(height: 32),
 
           _sectionTitle('Platform Overview'),
 
           const SizedBox(height: 18),
 
-          _buildStatistics(),
+          _buildStatistics(controller),
 
           const SizedBox(height: 32),
 
-          _buildHostelRegistrations(),
+          _buildHostelRegistrations(controller),
 
           const SizedBox(height: 24),
 
-          _buildRecentActivities(),
+          _buildRecentActivities(controller),
         ],
       ),
     );
   }
 
-  // SECTION TITLE
   Widget _sectionTitle(String text) {
     return Row(
       children: [
@@ -87,7 +66,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // WELCOME SECTION
   Widget _buildWelcomeSection() {
     return HeroBanner(
       eyebrow: HeroBanner.greeting(),
@@ -98,140 +76,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // SUPER ADMIN EMAIL MANAGEMENT
-  Widget _buildEmailManagement() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: AppDecor.card(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.security_outlined,
-                  color: AppColors.primary,
-                  size: 25,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Super Admin Email Management',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Update your account email securely',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          TextField(
-            controller: emailController,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'New Gmail Address',
-              hintText: 'example@gmail.com',
-              prefixIcon: const Icon(Icons.email_outlined),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          Obx(
-            () => SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: authController.isLoading.value
-                    ? null
-                    : () async {
-                        await authController.updateAdminEmail(
-                          emailController.text,
-                        );
-                      },
-                icon: const Icon(Icons.send_outlined),
-                label: Text(
-                  authController.isLoading.value
-                      ? 'Please wait...'
-                      : 'Send Verification Email',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          Obx(
-            () => SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: authController.isLoading.value
-                    ? null
-                    : () async {
-                        await authController.syncAdminEmailAfterVerification();
-                      },
-                icon: const Icon(Icons.verified_outlined),
-                label: const Text('Verify & Sync Email'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          const Text(
-            'First send the verification link. Verify your new Gmail inbox, '
-            'then return here and press Verify & Sync Email.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatistics() {
+  Widget _buildStatistics(SuperAdminController controller) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -300,7 +145,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // FIREBASE LIVE STAT CARD
   Widget _liveStatCard(
     String title,
     Stream<int> stream,
@@ -316,7 +160,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         if (snapshot.hasError) {
           value = '--';
           message = 'Data unavailable';
-          debugPrint('$title Firebase Error: ${snapshot.error}');
         } else if (snapshot.hasData) {
           value = snapshot.data.toString();
           message = 'Updated in real time';
@@ -333,14 +176,12 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // HOSTEL REGISTRATIONS
-  Widget _buildHostelRegistrations() {
+  Widget _buildHostelRegistrations(SuperAdminController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('Recent Hostel Registrations'),
         const SizedBox(height: 16),
-
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: controller.recentHostels,
           builder: (context, snapshot) {
@@ -354,10 +195,14 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
             }
 
             if (snapshot.hasError) {
-              return Text('Error loading hostels: ${snapshot.error}');
+              return _errorMessage('Unable to load hostels.');
             }
 
             final docs = snapshot.data?.docs ?? [];
+
+            if (docs.isEmpty) {
+              return _emptyMessage('No hostel registrations found.');
+            }
 
             return Column(
               children: docs.map((doc) {
@@ -420,14 +265,12 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // RECENT ACTIVITIES
-  Widget _buildRecentActivities() {
+  Widget _buildRecentActivities(SuperAdminController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _sectionTitle('Recent Activities'),
         const SizedBox(height: 16),
-
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: controller.recentActivities,
           builder: (context, snapshot) {
@@ -441,10 +284,14 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
             }
 
             if (snapshot.hasError) {
-              return Text('Error loading activities: ${snapshot.error}');
+              return _errorMessage('Unable to load activities.');
             }
 
             final docs = snapshot.data?.docs ?? [];
+
+            if (docs.isEmpty) {
+              return _emptyMessage('No recent activities found.');
+            }
 
             return Column(
               children: docs.map((doc) {
@@ -495,9 +342,30 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
       ],
     );
   }
+
+  Widget _emptyMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.textSecondary),
+      ),
+    );
+  }
+
+  Widget _errorMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: AppDecor.card(),
+      child: Text(message, style: const TextStyle(color: AppColors.error)),
+    );
+  }
 }
 
-// STAT CARD
 class _StatCard extends StatelessWidget {
   final String title;
   final String value;
@@ -550,7 +418,6 @@ class _StatCard extends StatelessWidget {
               ),
             ],
           ),
-
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -563,7 +430,6 @@ class _StatCard extends StatelessWidget {
               ),
             ),
           ),
-
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(

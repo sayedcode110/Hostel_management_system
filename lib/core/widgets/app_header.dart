@@ -6,11 +6,24 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../controllers/owner/hostel_store.dart';
 import '../constants/app_colors.dart';
 import '../routes/app_routes.dart';
 
-/// Top bar: title (left) and notifications, profile photo, user pill and a
-/// green Logout button (right). Profile photo upload works as before.
+/// Lets AppHeader know it is inside the owner panel.
+/// OwnerLayout sets this in initState and clears it in dispose.
+class OwnerNav {
+  static void Function()? openHostelInfo;
+}
+
+/// Top bar: title (left) and a green Logout button (right, flush with the
+/// edge). In the owner panel on wide screens the Logout button lives in the
+/// sidebar instead.
+///
+/// Inside the owner panel the profile photo, name pill and Hostel
+/// Information access live in the sidebar user card, so the header shows
+/// only the title and Logout. In other panels the photo (tap to change) and
+/// the user pill are still shown.
 class AppHeader extends StatefulWidget {
   final String title;
   final String? subtitle;
@@ -133,6 +146,10 @@ class _AppHeaderState extends State<AppHeader> {
 
   /// Signs out and goes back to the login screen.
   Future<void> _logout() async {
+    // Stop the Firestore listeners first, so they don't throw
+    // permission errors after sign-out.
+    await HostelStore.instance.stop();
+
     if (Get.isRegistered<AuthController>()) {
       await Get.find<AuthController>().logout();
     } else {
@@ -148,11 +165,17 @@ class _AppHeaderState extends State<AppHeader> {
         ? widget.userName
         : '${widget.userName}  ·  $role';
 
+    // Only set inside the owner panel. There, photo / name / hostel info
+    // are in the sidebar, so they are hidden here.
+    final inOwnerPanel = OwnerNav.openHostelInfo != null;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
+        final avatarRadius = isMobile ? 18.0 : 21.0;
 
         return Container(
+          width: double.infinity,
           padding: EdgeInsets.symmetric(
             horizontal: isMobile ? 16 : 28,
             vertical: isMobile ? 12 : 16,
@@ -163,6 +186,7 @@ class _AppHeaderState extends State<AppHeader> {
           ),
           child: Row(
             children: [
+              // ---------- Title (takes ALL free space, pushes the rest right) ----------
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,108 +218,102 @@ class _AppHeaderState extends State<AppHeader> {
                 ),
               ),
 
-              IconButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Notifications are not available yet'),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.notifications_none_rounded),
-                color: AppColors.textSecondary,
-                tooltip: 'Notifications',
-              ),
-
-              const SizedBox(width: 6),
-
-              Tooltip(
-                message: 'Change profile photo',
-                child: InkWell(
-                  onTap: pickProfileImage,
-                  borderRadius: BorderRadius.circular(30),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircleAvatar(
-                        radius: isMobile ? 18 : 21,
-                        backgroundColor: AppColors.primaryLight,
-                        backgroundImage: profileImageUrl != null
-                            ? NetworkImage(profileImageUrl!)
-                            : null,
-                        child: profileImageUrl == null
-                            ? const Icon(
-                                Icons.person_outline_rounded,
-                                color: AppColors.primary,
-                              )
-                            : null,
-                      ),
-                      if (isUploading)
-                        SizedBox(
-                          width: isMobile ? 36 : 42,
-                          height: isMobile ? 36 : 42,
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
+              // ---------- Profile photo (not in owner panel) ----------
+              if (!inOwnerPanel)
+                Tooltip(
+                  message: 'Change profile photo',
+                  child: InkWell(
+                    onTap: pickProfileImage,
+                    borderRadius: BorderRadius.circular(30),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        CircleAvatar(
+                          radius: avatarRadius,
+                          backgroundColor: AppColors.primaryLight,
+                          backgroundImage: profileImageUrl != null
+                              ? NetworkImage(profileImageUrl!)
+                              : null,
+                          child: profileImageUrl == null
+                              ? const Icon(
+                                  Icons.person_outline_rounded,
+                                  color: AppColors.primary,
+                                )
+                              : null,
                         ),
-                    ],
+                        if (isUploading)
+                          SizedBox(
+                            width: avatarRadius * 2,
+                            height: avatarRadius * 2,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              if (!isMobile) ...[
+              // ---------- User name pill (not in owner panel) ----------
+              if (!isMobile && !inOwnerPanel) ...[
                 const SizedBox(width: 12),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.fieldFill,
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        pillText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 260),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.fieldFill,
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      pillText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
                 ),
               ],
 
-              const SizedBox(width: 12),
-
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: widget.onLogout ?? _logout,
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isMobile ? 14 : 24,
-                    vertical: 12,
-                  ),
-                  decoration: AppDecor.greenButton(),
-                  child: isMobile
-                      ? const Icon(Icons.logout, color: Colors.white, size: 18)
-                      : const Text(
-                          'Logout',
-                          style: TextStyle(
+              // ---------- Logout ----------
+              // Owner panel on wide screens: logout is in the sidebar.
+              if (!(inOwnerPanel && !isMobile)) ...[
+                const SizedBox(width: 12),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: widget.onLogout ?? _logout,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isMobile ? 14 : 24,
+                      vertical: 12,
+                    ),
+                    decoration: AppDecor.greenButton(),
+                    child: isMobile
+                        ? const Icon(
+                            Icons.logout,
                             color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
+                            size: 18,
+                          )
+                        : const Text(
+                            'Logout',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         );

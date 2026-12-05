@@ -10,7 +10,6 @@ class AuthController extends GetxController {
 
   final RxBool isLoading = false.obs;
 
-  // Current Firebase user
   User? get currentUser => _auth.currentUser;
 
   // App Start: Check Logged-in User
@@ -42,7 +41,7 @@ class AuthController extends GetxController {
 
       final data = doc.data();
 
-      if (data == null || data['status'] != 'active') {
+      if (data == null || _accessError(data) != null) {
         await _auth.signOut();
         return AppRoutes.login;
       }
@@ -55,22 +54,19 @@ class AuthController extends GetxController {
       }
 
       return route;
-    } on FirebaseAuthException {
-      return AppRoutes.login;
     } catch (e) {
-      // Network ya Firestore error par session delete nahi karni.
       return AppRoutes.login;
     }
   }
 
   // Firebase Login
   Future<void> login(String email, String password) async {
+    if (isLoading.value) return;
+
     if (email.trim().isEmpty || password.isEmpty) {
       Get.snackbar('Error', 'Email aur password enter karo');
       return;
     }
-
-    if (isLoading.value) return;
 
     try {
       isLoading.value = true;
@@ -97,9 +93,17 @@ class AuthController extends GetxController {
 
       final data = doc.data();
 
-      if (data == null || data['status'] != 'active') {
+      if (data == null) {
         await _auth.signOut();
-        Get.snackbar('Access Denied', 'Account inactive hai');
+        Get.snackbar('Access Denied', 'User profile invalid hai');
+        return;
+      }
+
+      final error = _accessError(data);
+
+      if (error != null) {
+        await _auth.signOut();
+        Get.snackbar('Access Denied', error);
         return;
       }
 
@@ -143,6 +147,29 @@ class AuthController extends GetxController {
     }
   }
 
+  // Access Validation
+  String? _accessError(Map<String, dynamic> data) {
+    if (data['status'] != 'active') {
+      return 'Account inactive hai';
+    }
+
+    final role = data['role'];
+
+    if (_getDashboardRoute(role) == null) {
+      return 'User role configured nahi hai';
+    }
+
+    if (role == 'hostel_admin') {
+      final hid = data['hostel_id'];
+
+      if (hid is! String || hid.isEmpty) {
+        return 'Is admin ko koi hostel assign nahi hai';
+      }
+    }
+
+    return null;
+  }
+
   // Role-Based Routing
   String? _getDashboardRoute(dynamic role) {
     switch (role) {
@@ -151,6 +178,12 @@ class AuthController extends GetxController {
 
       case 'owner':
         return AppRoutes.ownerLayout;
+
+      case 'hostel_admin':
+        return AppRoutes.ownerLayout;
+
+      case 'admin':
+        return AppRoutes.adminDashboard;
 
       case 'user':
         return null;
@@ -212,7 +245,6 @@ class AuthController extends GetxController {
 
       docRef = _firestore.collection('users').doc(user.uid);
 
-      // Save pending email before sending verification.
       await docRef.update({'pendingEmail': email});
 
       await user.verifyBeforeUpdateEmail(email);
@@ -222,13 +254,10 @@ class AuthController extends GetxController {
         'New Gmail inbox mein verification link check karo.',
       );
     } on FirebaseAuthException catch (e) {
-      // Remove pending email if verification request fails.
       if (docRef != null) {
         try {
           await docRef.update({'pendingEmail': FieldValue.delete()});
-        } catch (_) {
-          // Cleanup failure should not hide original error.
-        }
+        } catch (_) {}
       }
 
       String message = e.message ?? 'Email update failed';
@@ -263,7 +292,6 @@ class AuthController extends GetxController {
         return;
       }
 
-      // Refresh Firebase user information.
       await user.reload();
 
       final refreshedUser = _auth.currentUser;
@@ -281,7 +309,6 @@ class AuthController extends GetxController {
       final docRef = _firestore.collection('users').doc(refreshedUser.uid);
 
       final doc = await docRef.get();
-
       final data = doc.data();
 
       if (data == null) {
@@ -301,8 +328,6 @@ class AuthController extends GetxController {
         return;
       }
 
-      // Update Firestore only after Firebase email is verified
-      // through the verify-before-update-email process.
       await docRef.update({
         'email': refreshedUser.email,
         'pendingEmail': FieldValue.delete(),

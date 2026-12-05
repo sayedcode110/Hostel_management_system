@@ -7,6 +7,7 @@ import '../../../core/widgets/app_header.dart';
 import '../dashboard/super_admin_dashboard.dart';
 import '../hostels/all_hostels_screen.dart';
 import '../owners/owners_screen.dart';
+import '../admins/admins_screen.dart';
 import '../users/users_screen.dart';
 import '../reports/system_reports_screen.dart';
 import '../audit_logs/audit_logs_screen.dart';
@@ -27,6 +28,7 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     'Dashboard',
     'All Hostels',
     'All Owners',
+    'Platform Admins',
     'All Users',
     'System Reports',
     'Audit Logs',
@@ -38,6 +40,7 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     Icons.dashboard_outlined,
     Icons.apartment_outlined,
     Icons.people_outline,
+    Icons.admin_panel_settings_outlined,
     Icons.person_search_outlined,
     Icons.bar_chart_outlined,
     Icons.history_outlined,
@@ -57,18 +60,21 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
         return const OwnersScreen();
 
       case 3:
-        return const UsersScreen();
+        return const AdminsScreen();
 
       case 4:
-        return const SystemReportsScreen();
+        return const UsersScreen();
 
       case 5:
-        return const AuditLogsScreen();
+        return const SystemReportsScreen();
 
       case 6:
-        return const NotificationsScreen();
+        return const AuditLogsScreen();
 
       case 7:
+        return const NotificationsScreen();
+
+      case 8:
         return const SystemSettingsScreen();
 
       default:
@@ -77,6 +83,7 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
   }
 
   void _selectPage(int index) {
+    if (index < 0 || index >= titles.length) return;
     if (selectedIndex == index) return;
 
     setState(() {
@@ -125,13 +132,11 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
             body: Row(
               children: [
                 _buildSidebar(),
-
                 const VerticalDivider(
                   width: 1,
                   thickness: 1,
                   color: AppColors.border,
                 ),
-
                 Expanded(
                   child: Column(
                     children: [

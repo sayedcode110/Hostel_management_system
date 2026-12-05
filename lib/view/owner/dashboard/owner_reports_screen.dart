@@ -17,15 +17,55 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   final HostelStore store = HostelStore.instance;
   String selectedPeriod = 'This Month';
 
+  bool get _isThisMonth => selectedPeriod == 'This Month';
+
+  // ---------- Real payment numbers for the selected period ----------
+  String _monthKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}';
+
+  List<PaymentRecord> get _periodPayments {
+    final now = DateTime.now();
+
+    switch (selectedPeriod) {
+      case 'This Week':
+        final today = DateTime(now.year, now.month, now.day);
+        final weekStart = today.subtract(Duration(days: now.weekday - 1));
+        return store.payments
+            .where((p) => !p.paidAt.isBefore(weekStart))
+            .toList();
+      case 'Last Month':
+        final key = _monthKey(DateTime(now.year, now.month - 1));
+        return store.payments.where((p) => p.month == key).toList();
+      case 'This Year':
+        return store.payments
+            .where((p) => p.month.startsWith('${now.year}-'))
+            .toList();
+      case 'This Month':
+      default:
+        return store.payments
+            .where((p) => p.month == store.currentMonthKey)
+            .toList();
+    }
+  }
+
+  /// Money actually received in the selected period.
+  int get _collected {
+    // Current month: same capped number as Payments screen and dashboard.
+    if (_isThisMonth) return store.collectedRevenue;
+    return _periodPayments.fold(0, (sum, p) => sum + p.amount);
+  }
+
   // Dynamically generate the reports list based on real data
   List<Map<String, dynamic>> get _reports => [
     {
-      'title': 'Monthly Revenue Report',
-      'subtitle': 'Total expected income this month',
+      'title': 'Revenue Collected',
+      'subtitle': 'Rent actually received',
       'icon': Icons.currency_exchange,
       'color': AppColors.success,
-      'value': formatRs(store.monthlyRevenue),
-      'change': 'Based on assigned beds',
+      'value': formatRs(_collected),
+      'change': _isThisMonth
+          ? 'of ${formatRs(store.monthlyRevenue)} expected'
+          : selectedPeriod,
     },
     {
       'title': 'Student Admission Report',
@@ -44,12 +84,16 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       'change': '${store.occupiedBeds} / ${store.totalBeds} Beds',
     },
     {
-      'title': 'Payment Summary',
+      'title': _isThisMonth ? 'Pending Rent' : 'Payments Received',
       'subtitle': 'View received and pending payments',
       'icon': Icons.payments_outlined,
       'color': AppColors.amber,
-      'value': formatRs(store.monthlyRevenue),
-      'change': '0 Pending (Assumed Paid)',
+      'value': _isThisMonth
+          ? formatRs(store.pendingRevenue)
+          : '${_periodPayments.length} Payments',
+      'change': _isThisMonth
+          ? '${store.fullyPaidCount} paid • ${store.partialCount} partial • ${store.unpaidCount} pending'
+          : '${formatRs(_collected)} received',
     },
     {
       'title': 'Total Rooms',
@@ -300,6 +344,8 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           ),
           Text(
             report['change'],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
               color: color,
@@ -428,7 +474,16 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
   }
 
   Widget _buildPaymentSummary() {
-    final totalRevenue = store.monthlyRevenue;
+    final collected = _collected;
+    final expected = store.monthlyRevenue;
+    final pending = store.pendingRevenue;
+
+    final collectedProgress = _isThisMonth
+        ? (expected == 0 ? 0.0 : (collected / expected).clamp(0.0, 1.0))
+        : (collected > 0 ? 1.0 : 0.0);
+    final pendingProgress = expected == 0
+        ? 0.0
+        : (pending / expected).clamp(0.0, 1.0);
 
     return Container(
       width: double.infinity,
@@ -437,9 +492,11 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Expected Payment Summary',
-            style: TextStyle(
+          Text(
+            _isThisMonth
+                ? 'Payment Summary • ${store.currentMonthLabel}'
+                : 'Payment Summary • $selectedPeriod',
+            style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
@@ -447,13 +504,24 @@ class _OwnerReportsScreenState extends State<OwnerReportsScreen> {
           ),
           const SizedBox(height: 22),
           _paymentRow(
-            'Expected Received',
-            formatRs(totalRevenue),
+            'Rent Collected',
+            formatRs(collected),
             AppColors.success,
-            totalRevenue == 0 ? 0.0 : 1.0,
+            collectedProgress,
           ),
           const SizedBox(height: 20),
-          _paymentRow('Pending Payments', 'Rs. 0', AppColors.warning, 0.0),
+          if (_isThisMonth)
+            _paymentRow(
+              'Pending Payments',
+              formatRs(pending),
+              AppColors.warning,
+              pendingProgress,
+            )
+          else
+            const Text(
+              'Expected and pending amounts are only shown for the current month.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
         ],
       ),
     );

@@ -9,6 +9,7 @@ import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/custom_textfield.dart';
+import '../../../core/widgets/flag_widgets.dart';
 import '../../../models/student_model.dart';
 
 class OwnerStudentsScreen extends StatefulWidget {
@@ -24,7 +25,7 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
   final ImagePicker _picker = ImagePicker();
 
   String query = '';
-  String filter = 'All'; // All, Assigned, Not Assigned
+  String filter = 'All'; // All, Assigned, Not Assigned, Flagged
 
   @override
   void dispose() {
@@ -45,7 +46,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
       final matchesFilter =
           filter == 'All' ||
           (filter == 'Assigned' && s.roomId != null) ||
-          (filter == 'Not Assigned' && s.roomId == null);
+          (filter == 'Not Assigned' && s.roomId == null) ||
+          (filter == 'Flagged' && store.isFlagged(s));
       return matchesQuery && matchesFilter;
     }).toList();
 
@@ -223,6 +225,11 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                         hint: 'XXXXX-XXXXXXX-X',
                         controller: cnic,
                         prefixIcon: Icons.credit_card_outlined,
+                      ),
+                      // Warning appears as soon as a flagged CNIC is typed
+                      ListenableBuilder(
+                        listenable: cnic,
+                        builder: (_, __) => CnicFlagWarning(cnic: cnic.text),
                       ),
                       const SizedBox(height: 14),
                       CustomTextField(
@@ -403,23 +410,27 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
         title: _dialogTitle(s.fullName),
         content: SizedBox(
           width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              row('First Name', s.firstName),
-              row('Surname', s.surname),
-              row("Father's Name", s.fatherName),
-              row('Contact No', s.contact),
-              row('CNIC / B-Form', s.cnic),
-              row('Address', s.address),
-              row(
-                'Room',
-                room == null
-                    ? 'Not assigned'
-                    : 'Room ${room.number} (Floor ${room.floor}, ${room.typeLabel})',
-              ),
-              row('Joined On', formatDate(s.joinDate)),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row('First Name', s.firstName),
+                row('Surname', s.surname),
+                row("Father's Name", s.fatherName),
+                row('Contact No', s.contact),
+                row('CNIC / B-Form', s.cnic),
+                row('Address', s.address),
+                row(
+                  'Room',
+                  room == null
+                      ? 'Not assigned'
+                      : 'Room ${room.number} (Floor ${room.floor}, ${room.typeLabel})',
+                ),
+                row('Joined On', formatDate(s.joinDate)),
+                // Flags from this and other hostels (matched by CNIC)
+                CnicFlagWarning(cnic: s.cnic),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -718,11 +729,14 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                               'All',
                               'Assigned',
                               'Not Assigned',
+                              'Flagged',
                             ])
                               ChoiceChip(
                                 label: Text(label),
                                 selected: filter == label,
-                                selectedColor: AppColors.primary,
+                                selectedColor: label == 'Flagged'
+                                    ? AppColors.error
+                                    : AppColors.primary,
                                 backgroundColor: AppColors.surface,
                                 showCheckmark: false,
                                 labelStyle: TextStyle(
@@ -733,7 +747,9 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                                 ),
                                 side: BorderSide(
                                   color: filter == label
-                                      ? AppColors.primary
+                                      ? (label == 'Flagged'
+                                            ? AppColors.error
+                                            : AppColors.primary)
                                       : AppColors.border,
                                 ),
                                 shape: RoundedRectangleBorder(
@@ -821,6 +837,8 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
               rows: List.generate(students.length, (index) {
                 final s = students[index];
                 final room = store.roomById(s.roomId);
+                final flagged = store.isFlagged(s);
+                final flaggedByMe = store.ownFlagFor(s) != null;
 
                 return DataRow(
                   color: WidgetStatePropertyAll(
@@ -829,12 +847,21 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                   cells: [
                     DataCell(Text('${index + 1}')),
                     DataCell(
-                      Text(
-                        s.firstName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            s.firstName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (flagged) ...[
+                            const SizedBox(width: 8),
+                            FlagBadge(student: s),
+                          ],
+                        ],
                       ),
                     ),
                     DataCell(Text(s.surname)),
@@ -861,18 +888,28 @@ class _OwnerStudentsScreenState extends State<OwnerStudentsScreen> {
                         onSelected: (value) {
                           if (value == 'details') _showDetailsDialog(s);
                           if (value == 'room') _showChangeRoomDialog(s);
+                          if (value == 'flag')
+                            showFlagStudentDialog(context, s);
                           if (value == 'remove') _confirmRemove(s);
                         },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
                             value: 'details',
                             child: Text('View Details'),
                           ),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: 'room',
                             child: Text('Change Room'),
                           ),
                           PopupMenuItem(
+                            value: 'flag',
+                            child: Text(
+                              flaggedByMe
+                                  ? 'View / Remove Flag'
+                                  : 'Flag Student',
+                            ),
+                          ),
+                          const PopupMenuItem(
                             value: 'remove',
                             child: Text('Remove Student'),
                           ),
