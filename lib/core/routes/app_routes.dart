@@ -62,6 +62,8 @@ class AppRoutes {
     GetPage(name: auditLogs, page: () => const AuditLogsScreen()),
     GetPage(name: notifications, page: () => const NotificationsScreen()),
     GetPage(name: systemSettings, page: () => const SystemSettingsScreen()),
+
+    // Existing Admin Panel
     GetPage(name: adminDashboard, page: () => const AdminDashboard()),
 
     // Owner

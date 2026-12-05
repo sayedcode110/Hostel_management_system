@@ -159,10 +159,11 @@ class AuthController extends GetxController {
       return 'User role configured nahi hai';
     }
 
-    if (role == 'hostel_admin') {
-      final hid = data['hostel_id'];
+    // Both Admin roles must have an assigned hostel.
+    if (role == 'admin' || role == 'hostel_admin') {
+      final hostelId = data['hostelId'] ?? data['hostel_id'];
 
-      if (hid is! String || hid.isEmpty) {
+      if (hostelId is! String || hostelId.trim().isEmpty) {
         return 'Is admin ko koi hostel assign nahi hai';
       }
     }

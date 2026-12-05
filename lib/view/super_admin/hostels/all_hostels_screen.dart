@@ -44,7 +44,6 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     }
   }
 
-  // ADD / EDIT HOSTEL
   Future<void> saveHostel({
     String? hostelId,
     Map<String, dynamic>? existingData,
@@ -52,27 +51,49 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     final nameController = TextEditingController(
       text: existingData?['name'] ?? '',
     );
-
     final addressController = TextEditingController(
       text: existingData?['address'] ?? '',
     );
-
     final phoneController = TextEditingController(
       text: existingData?['phone'] ?? '',
     );
-
     final emailController = TextEditingController(
       text: existingData?['email'] ?? '',
     );
 
-    final ownerController = TextEditingController(
-      text: existingData?['ownerName'] ?? '',
-    );
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> owners = [];
+
+    try {
+      final snapshot = await firestore
+          .collection('users')
+          .where('role', isEqualTo: 'owner')
+          .get();
+
+      owners = snapshot.docs.where((doc) {
+        final assignedHostel = (doc.data()['hostelId'] ?? '').toString();
+        return assignedHostel.isEmpty || assignedHostel == hostelId;
+      }).toList();
+    } catch (e) {
+      if (mounted) {
+        _showMessage('Unable to load owners: $e');
+      }
+      nameController.dispose();
+      addressController.dispose();
+      phoneController.dispose();
+      emailController.dispose();
+      return;
+    }
+
+    String? selectedOwnerId = existingData?['ownerId']?.toString();
+    if (selectedOwnerId != null &&
+        !owners.any((owner) => owner.id == selectedOwnerId)) {
+      selectedOwnerId = null;
+    }
 
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -110,10 +131,40 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                           icon: Icons.location_on_outlined,
                         ),
                         const SizedBox(height: 14),
-                        _formField(
-                          controller: ownerController,
-                          label: 'Owner Name',
-                          icon: Icons.person_outline,
+
+                        // Actual Owner dropdown.
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedOwnerId,
+                          isExpanded: true,
+                          decoration: _inputDecoration(
+                            label: 'Assign Owner (Optional)',
+                            icon: Icons.person_outline,
+                          ),
+                          hint: const Text('Select an available owner'),
+                          items: owners.map((owner) {
+                            final data = owner.data();
+                            final name =
+                                (data['full_name'] ??
+                                        data['name'] ??
+                                        data['email'] ??
+                                        'Unnamed Owner')
+                                    .toString();
+
+                            return DropdownMenuItem<String>(
+                              value: owner.id,
+                              child: Text(
+                                name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: isSaving
+                              ? null
+                              : (value) {
+                                  dialogSetState(() {
+                                    selectedOwnerId = value;
+                                  });
+                                },
                         ),
                         const SizedBox(height: 14),
                         _formField(
@@ -132,16 +183,24 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                             if (value == null || value.trim().isEmpty) {
                               return 'Email is required';
                             }
-
-                            final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-
-                            if (!emailRegex.hasMatch(value.trim())) {
+                            final regex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
+                            if (!regex.hasMatch(value.trim())) {
                               return 'Enter a valid email';
                             }
-
                             return null;
                           },
                         ),
+                        if (owners.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 12),
+                            child: Text(
+                              'No unassigned owners available. You can create the hostel first and assign an owner later.',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -168,77 +227,161 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                       : () async {
                           if (!formKey.currentState!.validate()) return;
 
-                          dialogSetState(() {
-                            isSaving = true;
-                          });
-
-                          final hostelData = <String, dynamic>{
-                            'name': nameController.text.trim(),
-                            'address': addressController.text.trim(),
-                            'ownerName': ownerController.text.trim(),
-                            'phone': phoneController.text.trim(),
-                            'email': emailController.text.trim(),
-                            'updatedAt': FieldValue.serverTimestamp(),
-                          };
+                          dialogSetState(() => isSaving = true);
 
                           try {
-                            if (hostelId == null) {
-                              // CREATE HOSTEL
-                              hostelData['status'] = 'active';
-                              hostelData['createdAt'] =
-                                  FieldValue.serverTimestamp();
+                            final hostelsRef = firestore.collection('hostels');
+                            final hostelRef = hostelId == null
+                                ? hostelsRef.doc()
+                                : hostelsRef.doc(hostelId);
 
-                              await firestore
-                                  .collection('hostels')
-                                  .add(hostelData);
+                            final oldOwnerId = (existingData?['ownerId'] ?? '')
+                                .toString();
 
-                              // LOG HOSTEL CREATION
-                              await _logActivity(
-                                action: 'Hostel Created',
-                                description:
-                                    'New hostel "${nameController.text.trim()}" was created.',
+                            final newOwnerId = selectedOwnerId ?? '';
+
+                            final oldOwnerRef = oldOwnerId.isNotEmpty
+                                ? firestore.collection('users').doc(oldOwnerId)
+                                : null;
+
+                            final newOwnerRef = newOwnerId.isNotEmpty
+                                ? firestore.collection('users').doc(newOwnerId)
+                                : null;
+
+                            await firestore.runTransaction((transaction) async {
+                              // Read all required documents before writes.
+                              DocumentSnapshot<Map<String, dynamic>>?
+                              hostelSnapshot;
+                              DocumentSnapshot<Map<String, dynamic>>?
+                              newOwnerSnapshot;
+                              DocumentSnapshot<Map<String, dynamic>>?
+                              oldOwnerSnapshot;
+
+                              if (hostelId != null) {
+                                hostelSnapshot = await transaction.get(
+                                  hostelRef,
+                                );
+                                if (!hostelSnapshot.exists) {
+                                  throw Exception('Hostel no longer exists');
+                                }
+                              }
+
+                              if (newOwnerRef != null) {
+                                newOwnerSnapshot = await transaction.get(
+                                  newOwnerRef,
+                                );
+
+                                if (!newOwnerSnapshot.exists) {
+                                  throw Exception(
+                                    'Selected owner no longer exists',
+                                  );
+                                }
+
+                                final ownerData = newOwnerSnapshot.data()!;
+                                if (ownerData['role'] != 'owner') {
+                                  throw Exception(
+                                    'Selected account is not an owner',
+                                  );
+                                }
+
+                                final assignedHostel =
+                                    (ownerData['hostelId'] ?? '').toString();
+
+                                if (assignedHostel.isNotEmpty &&
+                                    assignedHostel != hostelId) {
+                                  throw Exception(
+                                    'This owner is already assigned to another hostel',
+                                  );
+                                }
+                              }
+
+                              if (oldOwnerRef != null &&
+                                  oldOwnerId != newOwnerId) {
+                                oldOwnerSnapshot = await transaction.get(
+                                  oldOwnerRef,
+                                );
+                              }
+
+                              // Unlink previous owner when assignment changes.
+                              if (oldOwnerSnapshot != null &&
+                                  oldOwnerSnapshot.exists) {
+                                final oldData = oldOwnerSnapshot.data()!;
+                                if (oldData['hostelId'] == hostelId) {
+                                  transaction.update(oldOwnerRef!, {
+                                    'hostelId': FieldValue.delete(),
+                                    'hostel_name': FieldValue.delete(),
+                                    'updatedAt': FieldValue.serverTimestamp(),
+                                  });
+                                }
+                              }
+
+                              final hostelData = <String, dynamic>{
+                                'name': nameController.text.trim(),
+                                'address': addressController.text.trim(),
+                                'phone': phoneController.text.trim(),
+                                'email': emailController.text.trim(),
+                                'updatedAt': FieldValue.serverTimestamp(),
+                                if (hostelId == null)
+                                  'createdAt': FieldValue.serverTimestamp(),
+                                if (newOwnerId.isNotEmpty) ...{
+                                  'ownerId': newOwnerId,
+                                  'ownerName':
+                                      (newOwnerSnapshot!.data()!['full_name'] ??
+                                              newOwnerSnapshot
+                                                  .data()!['name'] ??
+                                              '')
+                                          .toString(),
+                                } else ...{
+                                  'ownerId': FieldValue.delete(),
+                                  'ownerName': FieldValue.delete(),
+                                },
+                              };
+
+                              transaction.set(
+                                hostelRef,
+                                hostelData,
+                                SetOptions(merge: true),
                               );
-                            } else {
-                              // UPDATE HOSTEL
-                              await firestore
-                                  .collection('hostels')
-                                  .doc(hostelId)
-                                  .update(hostelData);
 
-                              // LOG HOSTEL UPDATE
-                              await _logActivity(
-                                action: 'Hostel Updated',
-                                description:
-                                    'Hostel "${nameController.text.trim()}" was updated.',
-                              );
-                            }
+                              // Link the selected owner to this hostel.
+                              if (newOwnerRef != null) {
+                                transaction.update(newOwnerRef, {
+                                  'hostelId': hostelRef.id,
+                                  'hostel_name': nameController.text.trim(),
+                                  'updatedAt': FieldValue.serverTimestamp(),
+                                });
+                              }
+                            });
 
                             if (!dialogContext.mounted) return;
-
                             Navigator.pop(dialogContext);
 
                             if (!mounted) return;
 
+                            await _logActivity(
+                              action: hostelId == null
+                                  ? 'Hostel Created'
+                                  : 'Hostel Updated',
+                              description: hostelId == null
+                                  ? 'Hostel "${nameController.text.trim()}" was created.'
+                                  : 'Hostel "${nameController.text.trim()}" was updated.',
+                            );
+
+                            if (!mounted) return;
                             _showMessage(
                               hostelId == null
                                   ? 'Hostel added successfully'
-                                  : 'Hostel updated successfully',
+                                  : 'Hostel and owner connection updated',
                             );
                           } catch (e) {
-                            dialogSetState(() {
-                              isSaving = false;
-                            });
+                            dialogSetState(() => isSaving = false);
 
                             if (!dialogContext.mounted) return;
-
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Unable to save hostel. Please try again.',
-                                ),
+                              SnackBar(
+                                content: Text('Unable to save hostel: $e'),
                               ),
                             );
-
                             debugPrint('Hostel save error: $e');
                           }
                         },
@@ -264,7 +407,6 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     addressController.dispose();
     phoneController.dispose();
     emailController.dispose();
-    ownerController.dispose();
   }
 
   // FORM FIELD
@@ -322,6 +464,7 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     try {
       await firestore.collection('hostels').doc(hostelId).update({
         'status': status,
+        'archived': status != 'active',
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
@@ -353,15 +496,15 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
-          'Delete Hostel',
+          'Disable Hostel?',
           style: TextStyle(
             fontWeight: FontWeight.w800,
             color: AppColors.textPrimary,
           ),
         ),
         content: Text(
-          'Are you sure you want to delete "$hostelName"? '
-          'This action cannot be undone.',
+          'Are you sure you want to disable "$hostelName"? '
+          'The hostel and its owner connection will remain saved.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
@@ -373,13 +516,9 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
+            child: const Text('Disable'),
           ),
         ],
       ),
@@ -388,21 +527,23 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
     if (confirm != true) return;
 
     try {
-      await firestore.collection('hostels').doc(hostelId).delete();
+      await firestore.collection('hostels').doc(hostelId).update({
+        'status': 'disabled',
+        'archived': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
       await _logActivity(
-        action: 'Hostel Deleted',
-        description: 'Hostel "$hostelName" was deleted. ID: $hostelId',
+        action: 'Hostel Archived',
+        description: 'Hostel "$hostelName" was disabled. ID: $hostelId',
       );
 
       if (!mounted) return;
-
-      _showMessage('Hostel deleted successfully');
+      _showMessage('Hostel disabled successfully');
     } catch (e) {
       if (!mounted) return;
-
-      _showMessage('Unable to delete hostel');
-      debugPrint('Delete error: $e');
+      _showMessage('Unable to disable hostel');
+      debugPrint('Archive error: $e');
     }
   }
 
@@ -667,7 +808,10 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                         value: 'active',
                         child: Text('Activate'),
                       ),
-                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Disable / Archive'),
+                    ),
                   ],
                 ),
               ],

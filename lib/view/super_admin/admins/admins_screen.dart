@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../firebase_options.dart';
 
 class AdminsScreen extends StatefulWidget {
   const AdminsScreen({super.key});
@@ -17,6 +19,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
 
   String _search = '';
   String _statusFilter = 'all';
+  bool _isCreating = false;
 
   CollectionReference<Map<String, dynamic>> get _admins =>
       _firestore.collection('users');
@@ -25,6 +28,27 @@ class _AdminsScreenState extends State<AdminsScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  // Secondary Firebase app: Super Admin session remains logged in.
+  Future<FirebaseApp> _getSecondaryApp() async {
+    for (final app in Firebase.apps) {
+      if (app.name == 'adminCreator') {
+        return app;
+      }
+    }
+
+    return Firebase.initializeApp(
+      name: 'adminCreator',
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _updateStatus(String uid, String status) async {
@@ -39,11 +63,8 @@ class _AdminsScreenState extends State<AdminsScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      if (!mounted) return;
-
       _showMessage('Admin status updated successfully.');
     } catch (e) {
-      if (!mounted) return;
       _showMessage('Unable to update status: $e');
     }
   }
@@ -73,14 +94,312 @@ class _AdminsScreenState extends State<AdminsScreen> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       await _updateStatus(uid, newStatus);
     }
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  // Create Admin account.
+  Future<void> _showCreateAdminDialog() async {
+    if (_isCreating) return;
+
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> hostels = [];
+
+    try {
+      final hostelSnapshot = await _firestore.collection('hostels').get();
+
+      hostels = hostelSnapshot.docs.where((doc) {
+        final data = doc.data();
+        final status = (data['status'] ?? 'active').toString().toLowerCase();
+
+        return status == 'active' && data['archived'] != true;
+      }).toList();
+    } catch (e) {
+      _showMessage('Unable to load hostels: $e');
+      return;
+    }
+
+    if (!mounted) return;
+
+    if (hostels.isEmpty) {
+      _showMessage('No active hostel found. Create a hostel first.');
+      return;
+    }
+
+    final nameController = TextEditingController();
+    final emailController = TextEditingController();
+    final passwordController = TextEditingController();
+    final phoneController = TextEditingController();
+
+    final formKey = GlobalKey<FormState>();
+
+    String? selectedHostelId;
+    bool obscurePassword = true;
+    bool isSaving = false;
+
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Create Hostel Admin'),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: nameController,
+                          decoration: _decoration(
+                            label: 'Full Name',
+                            hint: 'Enter admin name',
+                            icon: Icons.person_outline,
+                          ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Name is required';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: _decoration(
+                            label: 'Email Address',
+                            hint: 'admin@example.com',
+                            icon: Icons.email_outlined,
+                          ),
+                          validator: (value) {
+                            final email = value?.trim() ?? '';
+
+                            if (email.isEmpty ||
+                                !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(email)) {
+                              return 'Enter a valid email';
+                            }
+
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: passwordController,
+                          obscureText: obscurePassword,
+                          decoration:
+                              _decoration(
+                                label: 'Password',
+                                hint: 'Minimum 6 characters',
+                                icon: Icons.lock_outline,
+                              ).copyWith(
+                                suffixIcon: IconButton(
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      obscurePassword = !obscurePassword;
+                                    });
+                                  },
+                                  icon: Icon(
+                                    obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                ),
+                              ),
+                          validator: (value) {
+                            if (value == null || value.length < 6) {
+                              return 'Password must be at least 6 characters';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: phoneController,
+                          keyboardType: TextInputType.phone,
+                          decoration: _decoration(
+                            label: 'Phone Number',
+                            hint: 'Enter phone number',
+                            icon: Icons.phone_outlined,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedHostelId,
+                          isExpanded: true,
+                          decoration: _decoration(
+                            label: 'Assign Hostel',
+                            icon: Icons.apartment_outlined,
+                          ),
+                          hint: const Text('Select a hostel'),
+                          items: hostels.map((doc) {
+                            final data = doc.data();
+                            final hostelName =
+                                (data['name'] ??
+                                        data['hostel_name'] ??
+                                        'Unnamed Hostel')
+                                    .toString();
+
+                            return DropdownMenuItem<String>(
+                              value: doc.id,
+                              child: Text(
+                                hostelName,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: isSaving
+                              ? null
+                              : (value) {
+                                  setDialogState(() {
+                                    selectedHostelId = value;
+                                  });
+                                },
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return 'Please select a hostel';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton.icon(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+
+                          setDialogState(() {
+                            isSaving = true;
+                          });
+
+                          User? createdUser;
+                          FirebaseAuth? secondaryAuth;
+
+                          try {
+                            final selectedHostel = hostels.firstWhere(
+                              (doc) => doc.id == selectedHostelId,
+                            );
+
+                            final hostelData = selectedHostel.data();
+
+                            final hostelName =
+                                (hostelData['name'] ??
+                                        hostelData['hostel_name'] ??
+                                        'Unnamed Hostel')
+                                    .toString();
+
+                            final app = await _getSecondaryApp();
+
+                            secondaryAuth = FirebaseAuth.instanceFor(app: app);
+
+                            final credential = await secondaryAuth
+                                .createUserWithEmailAndPassword(
+                                  email: emailController.text
+                                      .trim()
+                                      .toLowerCase(),
+                                  password: passwordController.text,
+                                );
+
+                            createdUser = credential.user;
+
+                            if (createdUser == null) {
+                              throw Exception(
+                                'Firebase account creation failed.',
+                              );
+                            }
+
+                            final uid = createdUser.uid;
+
+                            await _firestore.collection('users').doc(uid).set({
+                              'uid': uid,
+                              'name': nameController.text.trim(),
+                              'full_name': nameController.text.trim(),
+                              'email': emailController.text
+                                  .trim()
+                                  .toLowerCase(),
+                              'phone': phoneController.text.trim(),
+                              'role': 'admin',
+                              'hostelId': selectedHostel.id,
+                              'hostel_name': hostelName,
+                              'status': 'active',
+                              'createdAt': FieldValue.serverTimestamp(),
+                              'updatedAt': FieldValue.serverTimestamp(),
+                            });
+
+                            await secondaryAuth.signOut();
+
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (e) {
+                            // Roll back Auth account if Firestore save fails.
+                            if (createdUser != null) {
+                              try {
+                                await createdUser.delete();
+                              } catch (_) {}
+                            }
+
+                            try {
+                              await secondaryAuth?.signOut();
+                            } catch (_) {}
+
+                            if (dialogContext.mounted) {
+                              setDialogState(() {
+                                isSaving = false;
+                              });
+
+                              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                SnackBar(
+                                  content: Text('Admin creation failed: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  icon: isSaving
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.person_add_alt_1),
+                  label: Text(isSaving ? 'Creating...' : 'Create Admin'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    phoneController.dispose();
+
+    if (created == true) {
+      _showMessage('Admin account created successfully.');
+    }
   }
 
   InputDecoration _decoration({String? hint, String? label, IconData? icon}) {
@@ -108,8 +427,10 @@ class _AdminsScreenState extends State<AdminsScreen> {
   void _showDetails(String uid, Map<String, dynamic> data) {
     final name = data['name'] ?? 'Unknown';
     final email = data['email'] ?? 'No email';
+    final phone = data['phone'] ?? 'Not provided';
     final status = data['status'] ?? 'Not specified';
-    final hostelId = data['hostel_id'] ?? 'Not assigned';
+    final hostelId = data['hostelId'] ?? data['hostel_id'] ?? 'Not assigned';
+    final hostelName = data['hostel_name'] ?? 'Not specified';
 
     showDialog(
       context: context,
@@ -122,8 +443,10 @@ class _AdminsScreenState extends State<AdminsScreen> {
             children: [
               _detail('Name', name.toString()),
               _detail('Email', email.toString()),
-              _detail('Role', 'Admin'),
+              _detail('Phone', phone.toString()),
+              _detail('Role', 'Hostel Admin'),
               _detail('Status', status.toString()),
+              _detail('Hostel Name', hostelName.toString()),
               _detail('Hostel ID', hostelId.toString()),
               _detail('UID', uid),
             ],
@@ -234,6 +557,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
   Widget _adminTile(String uid, Map<String, dynamic> data) {
     final name = (data['name'] ?? 'Unknown').toString();
     final email = (data['email'] ?? 'No email').toString();
+    final hostelName = (data['hostel_name'] ?? 'No hostel assigned').toString();
     final status = (data['status'] ?? 'inactive').toString().toLowerCase();
 
     final isActive = status == 'active';
@@ -276,6 +600,15 @@ class _AdminsScreenState extends State<AdminsScreen> {
                 Text(
                   email,
                   style: const TextStyle(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  hostelName,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -362,12 +695,15 @@ class _AdminsScreenState extends State<AdminsScreen> {
 
           final name = (data['name'] ?? '').toString().toLowerCase();
           final email = (data['email'] ?? '').toString().toLowerCase();
+          final hostel = (data['hostel_name'] ?? '').toString().toLowerCase();
           final status = (data['status'] ?? 'inactive')
               .toString()
               .toLowerCase();
 
           final matchesSearch =
-              name.contains(_search) || email.contains(_search);
+              name.contains(_search) ||
+              email.contains(_search) ||
+              hostel.contains(_search);
 
           final matchesStatus =
               _statusFilter == 'all' || status == _statusFilter;
@@ -391,7 +727,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'PLATFORM MANAGEMENT',
+                      'HOSTEL MANAGEMENT',
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 11,
@@ -401,7 +737,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                     ),
                     SizedBox(height: 10),
                     Text(
-                      'Platform Admins',
+                      'Hostel Admins',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 25,
@@ -410,12 +746,24 @@ class _AdminsScreenState extends State<AdminsScreen> {
                     ),
                     SizedBox(height: 8),
                     Text(
-                      'View and manage platform administrator accounts.',
+                      'Manage administrators assigned to individual hostels.',
                       style: TextStyle(color: Colors.white70),
                     ),
                   ],
                 ),
               ),
+
+              const SizedBox(height: 16),
+
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _isCreating ? null : _showCreateAdminDialog,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Add Admin'),
+                ),
+              ),
+
               const SizedBox(height: 20),
 
               GridView.count(
@@ -463,7 +811,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
                           });
                         },
                         decoration: _decoration(
-                          hint: 'Search admin by name or email',
+                          hint: 'Search admin by name, email or hostel',
                           icon: Icons.search,
                         ),
                       ),
@@ -525,7 +873,7 @@ class _AdminsScreenState extends State<AdminsScreen> {
               if (filteredAdmins.isEmpty)
                 _emptyState(
                   allAdmins.isEmpty
-                      ? 'No platform admins found.'
+                      ? 'No hostel admins found. Add your first admin.'
                       : 'No admins match your search.',
                 )
               else
