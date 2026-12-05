@@ -7,6 +7,7 @@ import '../../../core/widgets/hero_banner.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/custom_textfield.dart';
 import '../../../models/room_model.dart';
+import '../../../models/student_model.dart';
 
 class OwnerRoomsScreen extends StatefulWidget {
   const OwnerRoomsScreen({super.key});
@@ -250,6 +251,269 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
   }
 
   // ------------------------------------------------------------------
+  // Student full details (opened with the eye button)
+  // ------------------------------------------------------------------
+
+  /// Shows "—" for empty / missing values.
+  String _val(Object? v) {
+    final t = v?.toString().trim() ?? '';
+    return (t.isEmpty || t == 'null') ? '—' : t;
+  }
+
+  Widget _detailRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 36,
+            width: 36,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: AppColors.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showStudentDetails(Student s, Room room) {
+    final name = _val(s.fullName);
+    final initial = name == '—' ? '?' : name[0].toUpperCase();
+
+    showDialog(
+      context: context,
+      builder: (dCtx) {
+        // Rebuilds live if payments change while the dialog is open.
+        return ListenableBuilder(
+          listenable: store,
+          builder: (ctx, _) {
+            final payments =
+                store.payments.where((p) => p.studentId == s.id).toList()
+                  ..sort((a, b) => b.paidAt.compareTo(a.paidAt));
+            final totalPaid = payments.fold<int>(0, (sum, p) => sum + p.amount);
+
+            return AlertDialog(
+              backgroundColor: AppColors.surface,
+              shape: _dialogShape,
+              contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+              content: SizedBox(
+                width: 460,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 30,
+                            backgroundColor: AppColors.primary.withValues(
+                              alpha: 0.12,
+                            ),
+                            child: Text(
+                              initial,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'S/O ${_val(s.fatherName)}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.pop(dCtx),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(color: AppColors.border),
+
+                      _detailRow(Icons.person_outline, 'Full name', name),
+                      _detailRow(
+                        Icons.family_restroom_outlined,
+                        'Father name',
+                        _val(s.fatherName),
+                      ),
+                      _detailRow(
+                        Icons.phone_outlined,
+                        'Contact no',
+                        _val(s.contact),
+                      ),
+                      _detailRow(Icons.badge_outlined, 'CNIC', _val(s.cnic)),
+                      _detailRow(
+                        Icons.home_outlined,
+                        'Address',
+                        _val(s.address),
+                      ),
+                      _detailRow(
+                        Icons.meeting_room_outlined,
+                        'Room',
+                        'Room ${room.number}  •  Floor ${room.floor}  •  ${room.typeLabel}',
+                      ),
+                      _detailRow(
+                        Icons.payments_outlined,
+                        'Monthly rent',
+                        formatRs(room.rentPerBed),
+                      ),
+                      _detailRow(
+                        Icons.event_outlined,
+                        'Joined on',
+                        formatDate(s.joinDate),
+                      ),
+
+                      const SizedBox(height: 8),
+                      const Divider(color: AppColors.border),
+                      const SizedBox(height: 8),
+
+                      // Payment history
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Payment history',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'Total paid: ${formatRs(totalPaid)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (payments.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'No payments recorded yet.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        ...payments
+                            .take(5)
+                            .map(
+                              (p) => Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_outline,
+                                      size: 18,
+                                      color: AppColors.success,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        '${formatDate(p.paidAt)}  •  ${p.method.label}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatRs(p.amount),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dCtx),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------------
   // Manage room (see who lives here, add / remove students)
   // ------------------------------------------------------------------
   void _showManageDialog(Room room) {
@@ -357,6 +621,16 @@ class _OwnerRoomsScreenState extends State<OwnerRoomsScreen> {
                                           ),
                                         ],
                                       ),
+                                    ),
+                                    // 👁 View full student details
+                                    IconButton(
+                                      tooltip: 'View full details',
+                                      icon: const Icon(
+                                        Icons.visibility_outlined,
+                                        color: AppColors.primary,
+                                      ),
+                                      onPressed: () =>
+                                          _showStudentDetails(s, room),
                                     ),
                                     IconButton(
                                       tooltip: 'Remove from room',
