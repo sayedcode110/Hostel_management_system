@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
@@ -30,10 +31,11 @@ class _UsersScreenState extends State<UsersScreen> {
     String? hint,
     IconData? icon,
   }) {
-    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: color, width: width),
+        );
 
     return InputDecoration(
       labelText: label,
@@ -47,32 +49,43 @@ class _UsersScreenState extends State<UsersScreen> {
     );
   }
 
-  // Update user status
   Future<void> updateStatus(String uid, String status) async {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == currentUid) {
+      _showMessage('You cannot change your own account status.');
+      return;
+    }
+
     try {
-      await firestore.collection('users').doc(uid).update({'status': status});
+      await firestore.collection('users').doc(uid).update({
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('User status updated to $status')));
+      _showMessage('User status updated to $status');
     } catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error: $e')));
+      _showMessage('Unable to update user status: $e');
     }
   }
 
-  // Show user details popup
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void showUserDetails(
-    BuildContext context,
+    BuildContext dialogContext,
     Map<String, dynamic> data,
     String uid,
   ) {
-    showDialog(
-      context: context,
+    showDialog<void>(
+      context: dialogContext,
       builder: (context) {
         return AlertDialog(
           backgroundColor: AppColors.surface,
@@ -86,16 +99,26 @@ class _UsersScreenState extends State<UsersScreen> {
               color: AppColors.textPrimary,
             ),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              detailRow('Name', data['name'] ?? 'Unknown'),
-              detailRow('Email', data['email'] ?? 'No email'),
-              detailRow('Role', data['role'] ?? 'Unknown'),
-              detailRow('Status', data['status'] ?? 'active'),
-              detailRow('UID', uid),
-            ],
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _detailRow(
+                    'Name',
+                    data['full_name'] ?? data['name'] ?? 'Unknown',
+                  ),
+                  _detailRow('Email', data['email'] ?? 'No email'),
+                  _detailRow('Phone', data['phone'] ?? 'Not provided'),
+                  _detailRow('Role', data['role'] ?? 'Unknown'),
+                  _detailRow('Status', data['status'] ?? 'active'),
+                  _detailRow('Hostel', data['hostel_name'] ?? 'Not assigned'),
+                  _detailRow('UID', uid),
+                ],
+              ),
+            ),
           ),
           actions: [
             TextButton(
@@ -108,8 +131,7 @@ class _UsersScreenState extends State<UsersScreen> {
     );
   }
 
-  // Detail row widget
-  Widget detailRow(String label, dynamic value) {
+  Widget _detailRow(String label, dynamic value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -124,7 +146,7 @@ class _UsersScreenState extends State<UsersScreen> {
           ),
           const SizedBox(height: 5),
           SelectableText(
-            value.toString(),
+            (value ?? 'Not available').toString(),
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -142,22 +164,35 @@ class _UsersScreenState extends State<UsersScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: StreamBuilder<QuerySnapshot>(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: firestore.collection('users').snapshots(),
         builder: (context, snapshot) {
-          final allDocs = snapshot.data?.docs ?? [];
-
-          int activeCount = 0;
-          for (final d in allDocs) {
-            final data = d.data() as Map<String, dynamic>;
-            final s = (data['status'] ?? 'active').toString().toLowerCase();
-            if (s == 'active') activeCount++;
+          if (snapshot.hasError) {
+            return Center(
+              child: _emptyState('Unable to load users. Please try again.'),
+            );
           }
 
-          final docs = allDocs.where((doc) {
-            final data = doc.data() as Map<String, dynamic>;
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-            final name = (data['name'] ?? '').toString().toLowerCase();
+          final allDocs = snapshot.data?.docs ?? [];
+
+          final activeCount = allDocs.where((doc) {
+            final status = (doc.data()['status'] ?? 'active')
+                .toString()
+                .toLowerCase();
+            return status == 'active';
+          }).length;
+
+          final filteredDocs = allDocs.where((doc) {
+            final data = doc.data();
+
+            final name = (data['full_name'] ?? data['name'] ?? '')
+                .toString()
+                .toLowerCase();
             final email = (data['email'] ?? '').toString().toLowerCase();
             final role = (data['role'] ?? '').toString().toLowerCase();
             final status = (data['status'] ?? 'active')
@@ -166,7 +201,12 @@ class _UsersScreenState extends State<UsersScreen> {
 
             final matchesSearch =
                 name.contains(search) || email.contains(search);
-            final matchesRole = roleFilter == 'all' || role == roleFilter;
+
+            final matchesRole =
+                roleFilter == 'all' ||
+                role == roleFilter ||
+                (roleFilter == 'admin' && role == 'hostel_admin');
+
             final matchesStatus =
                 statusFilter == 'all' || status == statusFilter;
 
@@ -174,26 +214,21 @@ class _UsersScreenState extends State<UsersScreen> {
           }).toList();
 
           Widget content;
-          if (snapshot.hasError) {
-            content = _emptyState('Error: ${snapshot.error}');
-          } else if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            content = const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
+
+          if (filteredDocs.isEmpty) {
+            content = _emptyState(
+              search.isNotEmpty || roleFilter != 'all' || statusFilter != 'all'
+                  ? 'No users match your search or filters.'
+                  : 'No users found.',
             );
-          } else if (docs.isEmpty) {
-            content = _emptyState('No users found');
           } else {
             content = Column(
-              children: docs.map((doc) {
-                final data = doc.data() as Map<String, dynamic>;
-                return _userTile(doc.id, data);
+              children: filteredDocs.map((doc) {
+                return _userTile(doc.id, doc.data());
               }).toList(),
             );
           }
 
-          // REMOVED AppHeader from here
           return SingleChildScrollView(
             padding: EdgeInsets.all(isMobile ? 16 : 28),
             child: Column(
@@ -206,12 +241,10 @@ class _UsersScreenState extends State<UsersScreen> {
                   stats: [
                     HeroStat('${allDocs.length}', 'Total'),
                     HeroStat('$activeCount', 'Active'),
-                    HeroStat('${allDocs.length - activeCount}', 'Disabled'),
+                    HeroStat('${allDocs.length - activeCount}', 'Inactive'),
                   ],
                 ),
                 const SizedBox(height: 24),
-
-                // Search + filters
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -240,6 +273,7 @@ class _UsersScreenState extends State<UsersScreen> {
                         width: isMobile ? double.infinity : 180,
                         child: DropdownButtonFormField<String>(
                           initialValue: roleFilter,
+                          isExpanded: true,
                           decoration: _inputDecoration(label: 'Role'),
                           items: const [
                             DropdownMenuItem(
@@ -258,12 +292,14 @@ class _UsersScreenState extends State<UsersScreen> {
                               value: 'admin',
                               child: Text('Admin'),
                             ),
+                            DropdownMenuItem(
+                              value: 'user',
+                              child: Text('User'),
+                            ),
                           ],
                           onChanged: (value) {
                             if (value == null) return;
-                            setState(() {
-                              roleFilter = value;
-                            });
+                            setState(() => roleFilter = value);
                           },
                         ),
                       ),
@@ -271,6 +307,7 @@ class _UsersScreenState extends State<UsersScreen> {
                         width: isMobile ? double.infinity : 180,
                         child: DropdownButtonFormField<String>(
                           initialValue: statusFilter,
+                          isExpanded: true,
                           decoration: _inputDecoration(label: 'Status'),
                           items: const [
                             DropdownMenuItem(
@@ -285,12 +322,18 @@ class _UsersScreenState extends State<UsersScreen> {
                               value: 'disabled',
                               child: Text('Disabled'),
                             ),
+                            DropdownMenuItem(
+                              value: 'suspended',
+                              child: Text('Suspended'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'pending',
+                              child: Text('Pending'),
+                            ),
                           ],
                           onChanged: (value) {
                             if (value == null) return;
-                            setState(() {
-                              statusFilter = value;
-                            });
+                            setState(() => statusFilter = value);
                           },
                         ),
                       ),
@@ -298,7 +341,6 @@ class _UsersScreenState extends State<UsersScreen> {
                   ),
                 ),
                 const SizedBox(height: 22),
-
                 content,
               ],
             ),
@@ -340,12 +382,20 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Widget _userTile(String uid, Map<String, dynamic> data) {
-    final name = data['name'] ?? 'Unknown';
+    final name = data['full_name'] ?? data['name'] ?? 'Unknown';
     final email = data['email'] ?? 'No email';
-    final role = data['role'] ?? 'Unknown';
-    final status = (data['status'] ?? 'active').toString();
-    final isActive = status.toLowerCase() == 'active';
-    final statusColor = isActive ? AppColors.success : AppColors.error;
+    final role = (data['role'] ?? 'Unknown').toString();
+    final status = (data['status'] ?? 'active').toString().toLowerCase();
+
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final isCurrentUser = uid == currentUid;
+    final isActive = status == 'active';
+
+    final statusColor = isActive
+        ? AppColors.success
+        : status == 'pending'
+        ? AppColors.info
+        : AppColors.error;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -358,9 +408,6 @@ class _UsersScreenState extends State<UsersScreen> {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 20,
             vertical: 10,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
           ),
           onTap: () => showUserDetails(context, data, uid),
           leading: CircleAvatar(
@@ -414,6 +461,7 @@ class _UsersScreenState extends State<UsersScreen> {
             ),
           ),
           trailing: PopupMenuButton<String>(
+            enabled: !isCurrentUser,
             icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
             onSelected: (value) => updateStatus(uid, value),
             itemBuilder: (context) => [

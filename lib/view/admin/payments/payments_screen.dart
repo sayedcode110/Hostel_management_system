@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../controllers/owner/hostel_store.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/app_header.dart';
+import '../layout/admin_layout.dart';
 
 class PaymentsScreen extends StatefulWidget {
   const PaymentsScreen({super.key});
@@ -11,49 +12,11 @@ class PaymentsScreen extends StatefulWidget {
 }
 
 class _PaymentsScreenState extends State<PaymentsScreen> {
+  final HostelStore store = HostelStore.instance;
   final TextEditingController searchController = TextEditingController();
 
   String searchQuery = '';
   String selectedStatus = 'All';
-
-  final List<Map<String, String>> payments = [
-    {
-      'id': 'PAY-001',
-      'student': 'Ali Ahmed',
-      'room': 'A-101',
-      'amount': '12,000',
-      'date': '20 Nov 2026',
-      'method': 'Bank Transfer',
-      'status': 'Paid',
-    },
-    {
-      'id': 'PAY-002',
-      'student': 'Hassan Raza',
-      'room': 'B-205',
-      'amount': '18,000',
-      'date': '21 Nov 2026',
-      'method': 'Cash',
-      'status': 'Pending',
-    },
-    {
-      'id': 'PAY-003',
-      'student': 'Usman Khan',
-      'room': 'C-103',
-      'amount': '12,000',
-      'date': '15 Nov 2026',
-      'method': 'Online',
-      'status': 'Overdue',
-    },
-    {
-      'id': 'PAY-004',
-      'student': 'Ahmed Ali',
-      'room': 'A-204',
-      'amount': '15,000',
-      'date': '23 Nov 2026',
-      'method': 'Cash',
-      'status': 'Paid',
-    },
-  ];
 
   @override
   void dispose() {
@@ -63,227 +26,258 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredPayments = payments.where((payment) {
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        return AdminLayout(
+          selectedIndex: 4,
+          title: 'Payments Management',
+          subtitle: 'Track and manage hostel payments',
+          userName: store.ownerName,
+          hostelName: store.hostelName,
+          child: _buildContent(),
+        );
+      },
+    );
+  }
+
+  Widget _buildContent() {
+    if (store.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (store.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            store.error!,
+            style: const TextStyle(color: AppColors.error),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    final payments = store.payments.where((payment) {
+      final student = store.students
+          .where((student) => student.id == payment.studentId)
+          .firstOrNull;
+
+      final studentName = student?.fullName ?? 'Unknown Student';
+      final room = payment.roomId == null
+          ? null
+          : store.roomById(payment.roomId!);
+      final roomNumber = room?.number.toString() ?? 'Not assigned';
+
       final query = searchQuery.toLowerCase();
 
       final matchesSearch =
-          payment['student']!.toLowerCase().contains(query) ||
-          payment['id']!.toLowerCase().contains(query);
+          payment.id.toLowerCase().contains(query) ||
+          studentName.toLowerCase().contains(query) ||
+          roomNumber.toLowerCase().contains(query);
 
-      final matchesStatus =
-          selectedStatus == 'All' || payment['status'] == selectedStatus;
+      final matchesStatus = selectedStatus == 'All' || selectedStatus == 'Paid';
 
       return matchesSearch && matchesStatus;
     }).toList();
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
+    payments.sort((a, b) => b.paidAt.compareTo(a.paidAt));
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AppHeader(
-            title: 'Payments Management',
-            subtitle: 'Track and manage student hostel payments',
-            userName: 'Admin',
+          const Text(
+            'Payment Overview',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
           ),
+          const SizedBox(height: 20),
 
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth > 850
+                  ? 4
+                  : constraints.maxWidth > 500
+                  ? 2
+                  : 1;
+
+              return GridView.count(
+                crossAxisCount: columns,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.8,
                 children: [
-                  const Text(
-                    'Payment Overview',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                  _summaryCard(
+                    'Monthly Rent',
+                    _formatRs(store.monthlyRevenue),
+                    Icons.account_balance_wallet_outlined,
+                    AppColors.primary,
                   ),
-
-                  const SizedBox(height: 20),
-
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth > 750
-                          ? 4
-                          : constraints.maxWidth > 450
-                          ? 2
-                          : 1;
-
-                      return GridView.count(
-                        crossAxisCount: columns,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 16,
-                        childAspectRatio: 1.8,
-                        children: [
-                          _summaryCard(
-                            'Total Payments',
-                            'Rs. 57,000',
-                            Icons.account_balance_wallet_outlined,
-                            AppColors.primary,
-                          ),
-                          _summaryCard(
-                            'Paid',
-                            'Rs. 27,000',
-                            Icons.check_circle_outline,
-                            AppColors.success,
-                          ),
-                          _summaryCard(
-                            'Pending',
-                            'Rs. 18,000',
-                            Icons.pending_actions_outlined,
-                            AppColors.warning,
-                          ),
-                          _summaryCard(
-                            'Overdue',
-                            'Rs. 12,000',
-                            Icons.warning_amber_outlined,
-                            AppColors.error,
-                          ),
-                        ],
-                      );
-                    },
+                  _summaryCard(
+                    'Collected',
+                    _formatRs(store.collectedRevenue),
+                    Icons.check_circle_outline,
+                    AppColors.success,
                   ),
-
-                  const SizedBox(height: 32),
-
-                  const Text(
-                    'All Transactions',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                  _summaryCard(
+                    'Pending',
+                    _formatRs(store.pendingRevenue),
+                    Icons.pending_actions_outlined,
+                    AppColors.warning,
                   ),
-
-                  const SizedBox(height: 16),
-
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: searchController,
-                          onChanged: (value) {
-                            setState(() {
-                              searchQuery = value;
-                            });
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Search by student or payment ID...',
-                            prefixIcon: const Icon(Icons.search),
-                            filled: true,
-                            fillColor: AppColors.background,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Wrap(
-                            spacing: 8,
-                            children: [
-                              _filterChip('All'),
-                              _filterChip('Paid'),
-                              _filterChip('Pending'),
-                              _filterChip('Overdue'),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: filteredPayments.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.all(35),
-                            child: Center(child: Text('No payments found')),
-                          )
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              columnSpacing: 25,
-                              headingRowColor: WidgetStateProperty.all(
-                                AppColors.background,
-                              ),
-                              columns: const [
-                                DataColumn(label: Text('Payment ID')),
-                                DataColumn(label: Text('Student')),
-                                DataColumn(label: Text('Room')),
-                                DataColumn(label: Text('Amount')),
-                                DataColumn(label: Text('Date')),
-                                DataColumn(label: Text('Method')),
-                                DataColumn(label: Text('Status')),
-                                DataColumn(label: Text('Details')),
-                              ],
-                              rows: filteredPayments.map((payment) {
-                                return DataRow(
-                                  cells: [
-                                    DataCell(Text(payment['id']!)),
-                                    DataCell(
-                                      Text(
-                                        payment['student']!,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    DataCell(Text(payment['room']!)),
-                                    DataCell(Text('Rs. ${payment['amount']}')),
-                                    DataCell(Text(payment['date']!)),
-                                    DataCell(Text(payment['method']!)),
-                                    DataCell(_statusBadge(payment['status']!)),
-                                    DataCell(
-                                      IconButton(
-                                        onPressed: () {
-                                          _showPaymentDetails(context, payment);
-                                        },
-                                        icon: const Icon(
-                                          Icons.visibility_outlined,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                  ),
-
-                  const SizedBox(height: 15),
-
-                  Text(
-                    'Showing ${filteredPayments.length} of ${payments.length} transactions',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
+                  _summaryCard(
+                    'Transactions',
+                    store.payments.length.toString(),
+                    Icons.receipt_long_outlined,
+                    AppColors.primaryDark,
                   ),
                 ],
-              ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 32),
+
+          const Text(
+            'All Transactions',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                TextField(
+                  controller: searchController,
+                  onChanged: (value) {
+                    setState(() {
+                      searchQuery = value;
+                    });
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Search by student, room or payment ID...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: AppColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [_filterChip('All'), _filterChip('Paid')],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: payments.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(35),
+                    child: Center(child: Text('No payment transactions found')),
+                  )
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columnSpacing: 25,
+                      headingRowColor: WidgetStateProperty.all(
+                        AppColors.background,
+                      ),
+                      columns: const [
+                        DataColumn(label: Text('Payment ID')),
+                        DataColumn(label: Text('Student')),
+                        DataColumn(label: Text('Room')),
+                        DataColumn(label: Text('Amount')),
+                        DataColumn(label: Text('Date')),
+                        DataColumn(label: Text('Method')),
+                        DataColumn(label: Text('Status')),
+                        DataColumn(label: Text('Details')),
+                      ],
+                      rows: payments.map((payment) {
+                        final student = store.students
+                            .where((student) => student.id == payment.studentId)
+                            .firstOrNull;
+
+                        final room = payment.roomId == null
+                            ? null
+                            : store.roomById(payment.roomId!);
+
+                        return DataRow(
+                          cells: [
+                            DataCell(Text(payment.id)),
+                            DataCell(
+                              Text(
+                                student?.fullName ?? 'Unknown Student',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              Text(room?.number.toString() ?? 'Not assigned'),
+                            ),
+                            DataCell(Text(_formatRs(payment.amount))),
+                            DataCell(Text(_formatDate(payment.paidAt))),
+                            DataCell(Text(payment.method.label)),
+                            DataCell(_statusBadge('Paid')),
+                            DataCell(
+                              IconButton(
+                                onPressed: () {
+                                  _showPaymentDetails(payment);
+                                },
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+          ),
+
+          const SizedBox(height: 15),
+
+          Text(
+            'Showing ${payments.length} of ${store.payments.length} transactions',
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
             ),
           ),
         ],
@@ -343,22 +337,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   }
 
   Widget _statusBadge(String status) {
-    final color = switch (status) {
-      'Paid' => AppColors.success,
-      'Overdue' => AppColors.error,
-      _ => AppColors.warning,
-    };
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: AppColors.success.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         status,
-        style: TextStyle(
-          color: color,
+        style: const TextStyle(
+          color: AppColors.success,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -366,39 +354,88 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     );
   }
 
-  void _showPaymentDetails(BuildContext context, Map<String, String> payment) {
+  String _formatRs(num amount) {
+    return 'Rs. ${amount.toStringAsFixed(0)}';
+  }
+
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  void _showPaymentDetails(PaymentRecord payment) {
+    final student = store.students
+        .where((student) => student.id == payment.studentId)
+        .firstOrNull;
+
+    final room = payment.roomId == null
+        ? null
+        : store.roomById(payment.roomId!);
+
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Payment Details'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Payment ID: ${payment['id']}'),
-              const SizedBox(height: 10),
-              Text('Student: ${payment['student']}'),
-              const SizedBox(height: 10),
-              Text('Room: ${payment['room']}'),
-              const SizedBox(height: 10),
-              Text('Amount: Rs. ${payment['amount']}'),
-              const SizedBox(height: 10),
-              Text('Date: ${payment['date']}'),
-              const SizedBox(height: 10),
-              Text('Method: ${payment['method']}'),
-              const SizedBox(height: 10),
-              Text('Status: ${payment['status']}'),
+              _detailRow('Payment ID', payment.id),
+              _detailRow('Student', student?.fullName ?? 'Unknown Student'),
+              _detailRow('Room', room?.number.toString() ?? 'Not assigned'),
+              _detailRow('Amount', _formatRs(payment.amount)),
+              _detailRow('Date', _formatDate(payment.paidAt)),
+              _detailRow('Method', payment.method.label),
+              _detailRow('Month', payment.month),
+              _detailRow(
+                'Note',
+                payment.note.isEmpty ? 'No note' : payment.note,
+              ),
+              _detailRow('Status', 'Paid'),
             ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Close'),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _detailRow(String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 95,
+            child: Text(
+              '$title:',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(child: Text(value)),
+        ],
+      ),
     );
   }
 }

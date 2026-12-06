@@ -4,32 +4,62 @@ import 'package:flutter/material.dart';
 class SystemReportsScreen extends StatelessWidget {
   const SystemReportsScreen({super.key});
 
-  final Color primary = const Color(0xFF2563EB);
+  static const Color primary = Color(0xFF2563EB);
+  static const Color background = Color(0xFFF7F8FC);
 
   Widget _reportCard(String title, Stream<int> stream, IconData icon) {
     return StreamBuilder<int>(
       stream: stream,
       builder: (context, snapshot) {
-        final count = snapshot.data ?? 0;
+        final isLoading =
+            snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData;
 
         return Card(
           elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.grey.shade200),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, color: primary, size: 28),
                 const SizedBox(height: 16),
+                if (isLoading)
+                  const SizedBox(
+                    height: 32,
+                    width: 32,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Text(
+                    snapshot.hasError ? 'Error' : '${snapshot.data ?? 0}',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                const SizedBox(height: 5),
                 Text(
-                  snapshot.hasError ? 'Error' : '$count',
+                  title,
                   style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(title),
+                if (snapshot.hasError) ...[
+                  const SizedBox(height: 5),
+                  const Text(
+                    'Unable to load data',
+                    style: TextStyle(fontSize: 11, color: Colors.red),
+                  ),
+                ],
               ],
             ),
           ),
@@ -42,8 +72,47 @@ class SystemReportsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final db = FirebaseFirestore.instance;
 
+    // Hostels: archived records exclude honge.
+    final totalHostelsStream = db.collection('hostels').snapshots().map((
+      snapshot,
+    ) {
+      return snapshot.docs
+          .where((doc) => doc.data()['archived'] != true)
+          .length;
+    });
+
+    final activeHostelsStream = db
+        .collection('hostels')
+        .where('status', isEqualTo: 'active')
+        .snapshots()
+        .map((snapshot) {
+          return snapshot.docs
+              .where((doc) => doc.data()['archived'] != true)
+              .length;
+        });
+
+    // Owners users collection mein role = owner ke sath stored hain.
+    final totalOwnersStream = db
+        .collection('users')
+        .where('role', isEqualTo: 'owner')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+
+    final activeOwnersStream = db
+        .collection('users')
+        .where('role', isEqualTo: 'owner')
+        .where('status', isEqualTo: 'active')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+
+    // Total accounts: users collection ke tamam records.
+    final totalAccountsStream = db
+        .collection('users')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: background,
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -52,8 +121,12 @@ class SystemReportsScreen extends StatelessWidget {
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
-          const Text('Live overview of your hostel management system.'),
+          const Text(
+            'Live overview of your hostel management system.',
+            style: TextStyle(color: Color(0xFF64748B)),
+          ),
           const SizedBox(height: 20),
+
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth > 750 ? 3 : 2;
@@ -64,48 +137,27 @@ class SystemReportsScreen extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 1.5,
+                childAspectRatio: constraints.maxWidth > 750 ? 1.6 : 1.3,
                 children: [
                   _reportCard(
                     'Total Hostels',
-                    db
-                        .collection('hostels')
-                        .snapshots()
-                        .map((s) => s.docs.length),
+                    totalHostelsStream,
                     Icons.apartment,
                   ),
+                  _reportCard('Total Owners', totalOwnersStream, Icons.people),
                   _reportCard(
-                    'Total Owners',
-                    db
-                        .collection('owners')
-                        .snapshots()
-                        .map((s) => s.docs.length),
-                    Icons.people,
-                  ),
-                  _reportCard(
-                    'Total Users',
-                    db
-                        .collection('users')
-                        .snapshots()
-                        .map((s) => s.docs.length),
+                    'Total Accounts',
+                    totalAccountsStream,
                     Icons.person,
                   ),
                   _reportCard(
                     'Active Hostels',
-                    db
-                        .collection('hostels')
-                        .where('status', isEqualTo: 'active')
-                        .snapshots()
-                        .map((s) => s.docs.length),
+                    activeHostelsStream,
                     Icons.check_circle_outline,
                   ),
                   _reportCard(
                     'Active Owners',
-                    db
-                        .collection('owners')
-                        .where('status', isEqualTo: 'active')
-                        .snapshots()
-                        .map((s) => s.docs.length),
+                    activeOwnersStream,
                     Icons.verified_user_outlined,
                   ),
                 ],

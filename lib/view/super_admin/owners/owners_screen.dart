@@ -16,17 +16,16 @@ class OwnersScreen extends StatefulWidget {
 
 class _OwnersScreenState extends State<OwnersScreen> {
   final searchController = TextEditingController();
-
   final FirebaseFirestore firestore = FirebaseFirestore.instance;
 
   String filter = 'All';
-  bool isLoading = false;
 
   CollectionReference<Map<String, dynamic>> get usersCollection =>
       firestore.collection('users');
 
   Stream<QuerySnapshot<Map<String, dynamic>>> get ownersStream =>
       usersCollection.where('role', isEqualTo: 'owner').snapshots();
+
   List<Map<String, String>> convertOwners(
     List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
   ) {
@@ -130,23 +129,34 @@ class _OwnersScreenState extends State<OwnersScreen> {
 
     try {
       final snapshot = await firestore.collection('hostels').get();
-
       final ownerUid = item?['uid'];
 
       hostels = snapshot.docs.where((doc) {
         final data = doc.data();
         final assignedOwner = (data['ownerId'] ?? '').toString();
+        final hostelStatus = (data['status'] ?? 'active')
+            .toString()
+            .toLowerCase();
+        final archived = data['archived'] == true;
 
-        // Available hostel ya isi owner ka current hostel.
-        return assignedOwner.isEmpty || assignedOwner == ownerUid;
+        // Current owner ka hostel edit ke liye available rahega.
+        if (assignedOwner == ownerUid && ownerUid != null) {
+          return true;
+        }
+
+        // Naye owner ke liye sirf active, unassigned hostel.
+        return assignedOwner.isEmpty && hostelStatus == 'active' && !archived;
       }).toList();
     } catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Hostels load nahi huay: $error')));
       return;
     }
+
+    if (!mounted) return;
 
     final controllers = <String, TextEditingController>{
       'name': TextEditingController(text: item?['name'] ?? ''),
@@ -158,7 +168,6 @@ class _OwnersScreenState extends State<OwnersScreen> {
 
     String? selectedHostelId = item?['hostelId'];
 
-    // Legacy owner record ke liye name se matching hostel dhoondo.
     if ((selectedHostelId == null || selectedHostelId.isEmpty) &&
         (item?['hostels'] ?? '').isNotEmpty) {
       final matches = hostels.where(
@@ -223,8 +232,6 @@ class _OwnersScreenState extends State<OwnersScreen> {
                     controllers['location']!,
                     icon: Icons.location_on_outlined,
                   ),
-
-                  // Firebase Hostels dropdown.
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: DropdownButtonFormField<String>(
@@ -236,8 +243,7 @@ class _OwnersScreenState extends State<OwnersScreen> {
                       ),
                       hint: const Text('Select an available hostel'),
                       items: hostels.map((doc) {
-                        final data = doc.data();
-                        final name = (data['name'] ?? 'Unnamed Hostel')
+                        final name = (doc.data()['name'] ?? 'Unnamed Hostel')
                             .toString();
 
                         return DropdownMenuItem<String>(
@@ -254,16 +260,14 @@ class _OwnersScreenState extends State<OwnersScreen> {
                             },
                     ),
                   ),
-
                   if (hostels.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'No unassigned hostels available. Create a hostel first.',
+                        'No available hostels. Create an active hostel first.',
                         style: TextStyle(color: AppColors.error),
                       ),
                     ),
-
                   DropdownButtonFormField<String>(
                     initialValue: status,
                     decoration: _inputDecoration(label: 'Status'),
@@ -275,9 +279,13 @@ class _OwnersScreenState extends State<OwnersScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: (value) {
-                      setDialogState(() => status = value ?? status);
-                    },
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            setDialogState(() {
+                              status = value ?? status;
+                            });
+                          },
                   ),
                 ],
               ),
@@ -364,9 +372,11 @@ class _OwnersScreenState extends State<OwnersScreen> {
                         }
 
                         final ownerUid = uid ?? createdUser!.uid;
+
                         final selectedHostel = hostels.firstWhere(
                           (doc) => doc.id == selectedHostelId,
                         );
+
                         final hostelName = (selectedHostel.data()['name'] ?? '')
                             .toString();
 
@@ -380,14 +390,15 @@ class _OwnersScreenState extends State<OwnersScreen> {
                         final newHostelRef = firestore
                             .collection('hostels')
                             .doc(selectedHostelId);
+
                         final oldHostelId = item?['hostelId'];
+
                         final oldHostelRef =
                             oldHostelId != null && oldHostelId.isNotEmpty
                             ? firestore.collection('hostels').doc(oldHostelId)
                             : null;
 
                         await firestore.runTransaction((transaction) async {
-                          // Read documents before making any writes.
                           final newHostelSnapshot = await transaction.get(
                             newHostelRef,
                           );
@@ -417,10 +428,10 @@ class _OwnersScreenState extends State<OwnersScreen> {
                             );
                           }
 
-                          // Unlink previous hostel if owner changed hostel.
                           if (oldHostelSnapshot != null &&
                               oldHostelSnapshot.exists) {
                             final oldData = oldHostelSnapshot.data()!;
+
                             if (oldData['ownerId'] == ownerUid) {
                               transaction.update(oldHostelRef!, {
                                 'ownerId': FieldValue.delete(),
@@ -430,14 +441,12 @@ class _OwnersScreenState extends State<OwnersScreen> {
                             }
                           }
 
-                          // Link selected hostel to this owner.
                           transaction.update(newHostelRef, {
                             'ownerId': ownerUid,
                             'ownerName': controllers['name']!.text.trim(),
                             'updatedAt': FieldValue.serverTimestamp(),
                           });
 
-                          // Save the matching hostel ID in owner profile.
                           transaction.set(ownerRef, {
                             'uid': ownerUid,
                             'name': controllers['name']!.text.trim(),
@@ -455,9 +464,11 @@ class _OwnersScreenState extends State<OwnersScreen> {
                           }, SetOptions(merge: true));
                         });
 
-                        if (!mounted) return;
+                        if (!dialogContext.mounted) return;
 
                         Navigator.pop(dialogContext);
+
+                        if (!mounted) return;
 
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -473,11 +484,13 @@ class _OwnersScreenState extends State<OwnersScreen> {
                           try {
                             await createdUser.delete();
                           } catch (_) {
-                            // Auth cleanup may require recent authentication.
+                            // Cleanup may require recent authentication.
                           }
                         }
 
-                        setDialogState(() => saving = false);
+                        if (dialogContext.mounted) {
+                          setDialogState(() => saving = false);
+                        }
 
                         if (!mounted) return;
 
@@ -507,16 +520,22 @@ class _OwnersScreenState extends State<OwnersScreen> {
     }
   }
 
-  Future<void> remove(Map<String, String> item) async {
+  Future<void> suspendOwner(Map<String, String> item) async {
+    final uid = item['uid'];
+
+    if (uid == null || uid.isEmpty) {
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: _dialogShape,
-        title: const Text('Delete owner profile?', style: _dialogTitle),
+        title: const Text('Suspend owner?', style: _dialogTitle),
         content: const Text(
-          'This removes the owner profile from Firestore. '
-          'It does not delete the Firebase Authentication account.',
+          'Owner ka status Suspended ho jayega. '
+          'Profile aur hostel record delete nahi honge.',
           style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
@@ -530,7 +549,7 @@ class _OwnersScreenState extends State<OwnersScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
+            child: const Text('Suspend'),
           ),
         ],
       ),
@@ -539,21 +558,21 @@ class _OwnersScreenState extends State<OwnersScreen> {
     if (confirmed != true) return;
 
     try {
-      final uid = item['uid'];
-      if (uid == null || uid.isEmpty) {
-        throw Exception('Owner UID not found');
-      }
-
-      await usersCollection.doc(uid).delete();
+      await usersCollection.doc(uid).update({
+        'status': 'suspended',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Owner profile deleted')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Owner suspended successfully')),
+      );
     } catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Delete failed: $error')));
+          .showSnackBar(SnackBar(content: Text('Suspend failed: $error')));
     }
   }
 
@@ -716,8 +735,9 @@ class _OwnersScreenState extends State<OwnersScreen> {
                                 (value) => ChoiceChip(
                                   label: Text(value),
                                   selected: filter == value,
-                                  onSelected: (_) =>
-                                      setState(() => filter = value),
+                                  onSelected: (_) {
+                                    setState(() => filter = value);
+                                  },
                                   selectedColor: AppColors.primaryLight,
                                   labelStyle: TextStyle(
                                     color: filter == value
@@ -916,14 +936,18 @@ class _OwnersScreenState extends State<OwnersScreen> {
                 details(item);
               } else if (value == 'edit') {
                 openForm(item);
-              } else if (value == 'delete') {
-                remove(item);
+              } else if (value == 'suspend') {
+                suspendOwner(item);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'view', child: Text('View details')),
-              PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'view', child: Text('View details')),
+              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              if (status != 'Suspended')
+                const PopupMenuItem(
+                  value: 'suspend',
+                  child: Text('Suspend owner'),
+                ),
             ],
           ),
         ],

@@ -90,6 +90,14 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
       selectedOwnerId = null;
     }
 
+    if (!mounted) {
+      nameController.dispose();
+      addressController.dispose();
+      phoneController.dispose();
+      emailController.dispose();
+      return;
+    }
+
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
 
@@ -374,9 +382,9 @@ class _AllHostelsScreenState extends State<AllHostelsScreen> {
                                   : 'Hostel and owner connection updated',
                             );
                           } catch (e) {
-                            dialogSetState(() => isSaving = false);
-
                             if (!dialogContext.mounted) return;
+
+                            dialogSetState(() => isSaving = false);
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
                               SnackBar(
                                 content: Text('Unable to save hostel: $e'),

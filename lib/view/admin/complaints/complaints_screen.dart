@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/app_header.dart';
+import '../layout/admin_layout.dart';
 
 class ComplaintsScreen extends StatefulWidget {
   const ComplaintsScreen({super.key});
@@ -16,6 +16,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   String searchQuery = '';
   String selectedStatus = 'All';
 
+  // Temporary UI data. Firebase integration will be done separately.
   final List<Map<String, String>> complaints = [
     {
       'id': 'CMP-001',
@@ -63,6 +64,17 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return AdminLayout(
+      selectedIndex: 5,
+      title: 'Complaints Management',
+      subtitle: 'Review and manage student complaints',
+      userName: 'Admin',
+      hostelName: '',
+      child: _buildContent(),
+    );
+  }
+
+  Widget _buildContent() {
     final filteredComplaints = complaints.where((complaint) {
       final query = searchQuery.toLowerCase();
 
@@ -77,219 +89,193 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       return matchesSearch && matchesStatus;
     }).toList();
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AppHeader(
-            title: 'Complaints Management',
-            subtitle: 'Review and manage student complaints',
-            userName: 'Admin',
+          const Text(
+            'Complaints Overview',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
           ),
+          const SizedBox(height: 20),
 
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth > 700
+                  ? 4
+                  : constraints.maxWidth > 450
+                  ? 2
+                  : 1;
+
+              return GridView.count(
+                crossAxisCount: columns,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.8,
                 children: [
-                  const Text(
-                    'Complaints Overview',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                  _summaryCard(
+                    'Total Complaints',
+                    complaints.length.toString(),
+                    Icons.report_problem_outlined,
+                    AppColors.primary,
                   ),
-
-                  const SizedBox(height: 20),
-
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth > 700
-                          ? 4
-                          : constraints.maxWidth > 450
-                          ? 2
-                          : 1;
-
-                      return GridView.count(
-                        crossAxisCount: columns,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 16,
-                        childAspectRatio: 1.8,
-                        children: [
-                          _summaryCard(
-                            'Total Complaints',
-                            complaints.length.toString(),
-                            Icons.report_problem_outlined,
-                            AppColors.primary,
-                          ),
-                          _summaryCard(
-                            'Pending',
-                            _countStatus('Pending').toString(),
-                            Icons.pending_actions_outlined,
-                            AppColors.warning,
-                          ),
-                          _summaryCard(
-                            'In Progress',
-                            _countStatus('In Progress').toString(),
-                            Icons.sync_outlined,
-                            AppColors.secondary,
-                          ),
-                          _summaryCard(
-                            'Resolved',
-                            _countStatus('Resolved').toString(),
-                            Icons.check_circle_outline,
-                            AppColors.success,
-                          ),
-                        ],
-                      );
-                    },
+                  _summaryCard(
+                    'Pending',
+                    _countStatus('Pending').toString(),
+                    Icons.pending_actions_outlined,
+                    AppColors.warning,
                   ),
-
-                  const SizedBox(height: 32),
-
-                  const Text(
-                    'All Complaints',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                  _summaryCard(
+                    'In Progress',
+                    _countStatus('In Progress').toString(),
+                    Icons.sync_outlined,
+                    AppColors.secondary,
                   ),
-
-                  const SizedBox(height: 16),
-
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: searchController,
-                          onChanged: (value) {
-                            setState(() {
-                              searchQuery = value;
-                            });
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Search by student, ID or category...',
-                            prefixIcon: const Icon(Icons.search),
-                            filled: true,
-                            fillColor: AppColors.background,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Wrap(
-                            spacing: 8,
-                            children: [
-                              _filterChip('All'),
-                              _filterChip('Pending'),
-                              _filterChip('In Progress'),
-                              _filterChip('Resolved'),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: filteredComplaints.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.all(35),
-                            child: Center(child: Text('No complaints found')),
-                          )
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              columnSpacing: 25,
-                              headingRowColor: WidgetStateProperty.all(
-                                AppColors.background,
-                              ),
-                              columns: const [
-                                DataColumn(label: Text('Complaint ID')),
-                                DataColumn(label: Text('Student')),
-                                DataColumn(label: Text('Category')),
-                                DataColumn(label: Text('Date')),
-                                DataColumn(label: Text('Priority')),
-                                DataColumn(label: Text('Status')),
-                                DataColumn(label: Text('Details')),
-                              ],
-                              rows: filteredComplaints.map((complaint) {
-                                return DataRow(
-                                  cells: [
-                                    DataCell(Text(complaint['id']!)),
-                                    DataCell(
-                                      Text(
-                                        complaint['student']!,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    DataCell(Text(complaint['category']!)),
-                                    DataCell(Text(complaint['date']!)),
-                                    DataCell(
-                                      _priorityBadge(complaint['priority']!),
-                                    ),
-                                    DataCell(
-                                      _statusBadge(complaint['status']!),
-                                    ),
-                                    DataCell(
-                                      IconButton(
-                                        onPressed: () {
-                                          _showComplaintDetails(
-                                            context,
-                                            complaint,
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.visibility_outlined,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                  ),
-
-                  const SizedBox(height: 15),
-
-                  Text(
-                    'Showing ${filteredComplaints.length} of ${complaints.length} complaints',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
+                  _summaryCard(
+                    'Resolved',
+                    _countStatus('Resolved').toString(),
+                    Icons.check_circle_outline,
+                    AppColors.success,
                   ),
                 ],
-              ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 32),
+
+          const Text(
+            'All Complaints',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                TextField(
+                  controller: searchController,
+                  onChanged: (value) {
+                    setState(() {
+                      searchQuery = value;
+                    });
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Search by student, ID or category...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: AppColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      _filterChip('All'),
+                      _filterChip('Pending'),
+                      _filterChip('In Progress'),
+                      _filterChip('Resolved'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: filteredComplaints.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(35),
+                    child: Center(child: Text('No complaints found')),
+                  )
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columnSpacing: 25,
+                      headingRowColor: WidgetStateProperty.all(
+                        AppColors.background,
+                      ),
+                      columns: const [
+                        DataColumn(label: Text('Complaint ID')),
+                        DataColumn(label: Text('Student')),
+                        DataColumn(label: Text('Category')),
+                        DataColumn(label: Text('Date')),
+                        DataColumn(label: Text('Priority')),
+                        DataColumn(label: Text('Status')),
+                        DataColumn(label: Text('Details')),
+                      ],
+                      rows: filteredComplaints.map((complaint) {
+                        return DataRow(
+                          cells: [
+                            DataCell(Text(complaint['id']!)),
+                            DataCell(
+                              Text(
+                                complaint['student']!,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            DataCell(Text(complaint['category']!)),
+                            DataCell(Text(complaint['date']!)),
+                            DataCell(_priorityBadge(complaint['priority']!)),
+                            DataCell(_statusBadge(complaint['status']!)),
+                            DataCell(
+                              IconButton(
+                                onPressed: () {
+                                  _showComplaintDetails(complaint);
+                                },
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+          ),
+
+          const SizedBox(height: 15),
+
+          Text(
+            'Showing ${filteredComplaints.length} of ${complaints.length} complaints',
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
             ),
           ),
         ],
@@ -392,13 +378,10 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
     );
   }
 
-  void _showComplaintDetails(
-    BuildContext context,
-    Map<String, String> complaint,
-  ) {
+  void _showComplaintDetails(Map<String, String> complaint) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Complaint Details'),
           content: Column(
@@ -422,7 +405,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Close'),
             ),
           ],

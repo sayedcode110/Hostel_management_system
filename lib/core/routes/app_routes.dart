@@ -4,7 +4,13 @@ import 'package:get/get.dart';
 import '../../view/auth/forgot_password_screen.dart';
 import '../../view/auth/login_screen.dart';
 
-import '../../view/admin/admin_dashboard.dart';
+// Admin
+import '../../view/admin/dashboard/admin_dashboard.dart';
+import '../../view/admin/students/students_screen.dart';
+import '../../view/admin/rooms/rooms_screen.dart';
+import '../../view/admin/applications/applications_screen.dart';
+import '../../view/admin/payments/payments_screen.dart';
+import '../../view/admin/complaints/complaints_screen.dart';
 
 // Owner
 import '../../view/owner/layout/owner_layout.dart';
@@ -39,8 +45,13 @@ class AppRoutes {
   static const String notifications = '/notifications';
   static const String systemSettings = '/system-settings';
 
-  // Existing Admin Panel
+  // Hostel Admin
   static const String adminDashboard = '/admin-dashboard';
+  static const String adminStudents = '/admin-students';
+  static const String adminRooms = '/admin-rooms';
+  static const String adminApplications = '/admin-applications';
+  static const String adminPayments = '/admin-payments';
+  static const String adminComplaints = '/admin-complaints';
 
   // Owner
   static const String ownerLayout = '/owner-layout';
@@ -63,8 +74,13 @@ class AppRoutes {
     GetPage(name: notifications, page: () => const NotificationsScreen()),
     GetPage(name: systemSettings, page: () => const SystemSettingsScreen()),
 
-    // Existing Admin Panel
+    // Hostel Admin
     GetPage(name: adminDashboard, page: () => const AdminDashboard()),
+    GetPage(name: adminStudents, page: () => const StudentsScreen()),
+    GetPage(name: adminRooms, page: () => const RoomsScreen()),
+    GetPage(name: adminApplications, page: () => const ApplicationsScreen()),
+    GetPage(name: adminPayments, page: () => const PaymentsScreen()),
+    GetPage(name: adminComplaints, page: () => const ComplaintsScreen()),
 
     // Owner
     GetPage(name: ownerLayout, page: () => const OwnerLayout()),

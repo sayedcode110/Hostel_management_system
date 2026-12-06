@@ -12,7 +12,10 @@ class AuthController extends GetxController {
 
   User? get currentUser => _auth.currentUser;
 
-  // App Start: Check Logged-in User
+  // --------------------------------
+  // INITIAL ROUTE
+  // --------------------------------
+
   Future<String> getInitialRoute() async {
     final user = _auth.currentUser;
 
@@ -41,7 +44,14 @@ class AuthController extends GetxController {
 
       final data = doc.data();
 
-      if (data == null || _accessError(data) != null) {
+      if (data == null) {
+        await _auth.signOut();
+        return AppRoutes.login;
+      }
+
+      final error = _accessError(data);
+
+      if (error != null) {
         await _auth.signOut();
         return AppRoutes.login;
       }
@@ -54,12 +64,17 @@ class AuthController extends GetxController {
       }
 
       return route;
+    } on FirebaseAuthException {
+      return AppRoutes.login;
     } catch (e) {
       return AppRoutes.login;
     }
   }
 
-  // Firebase Login
+  // --------------------------------
+  // LOGIN
+  // --------------------------------
+
   Future<void> login(String email, String password) async {
     if (isLoading.value) return;
 
@@ -111,7 +126,11 @@ class AuthController extends GetxController {
 
       if (route == null) {
         await _auth.signOut();
-        Get.snackbar('Access Denied', 'User role configured nahi hai');
+
+        Get.snackbar(
+          'Portal Unavailable',
+          'Is role ka dashboard abhi configured nahi hai.',
+        );
         return;
       }
 
@@ -137,6 +156,10 @@ class AuthController extends GetxController {
         case 'network-request-failed':
           message = 'Internet connection check karo';
           break;
+
+        case 'too-many-requests':
+          message = 'Bohat zyada attempts. Kuch der baad try karo.';
+          break;
       }
 
       Get.snackbar('Login Error', message);
@@ -147,23 +170,29 @@ class AuthController extends GetxController {
     }
   }
 
-  // Access Validation
+  // --------------------------------
+  // ACCESS VALIDATION
+  // --------------------------------
+
   String? _accessError(Map<String, dynamic> data) {
-    if (data['status'] != 'active') {
+    final status = (data['status'] ?? '').toString().trim().toLowerCase();
+
+    if (status != 'active') {
       return 'Account inactive hai';
     }
 
-    final role = data['role'];
+    final role = (data['role'] ?? '').toString().trim().toLowerCase();
 
     if (_getDashboardRoute(role) == null) {
-      return 'User role configured nahi hai';
+      return 'Is user role ka dashboard available nahi hai';
     }
 
-    // Both Admin roles must have an assigned hostel.
     if (role == 'admin' || role == 'hostel_admin') {
-      final hostelId = data['hostelId'] ?? data['hostel_id'];
+      final hostelId = (data['hostelId'] ?? data['hostel_id'] ?? '')
+          .toString()
+          .trim();
 
-      if (hostelId is! String || hostelId.trim().isEmpty) {
+      if (hostelId.isEmpty) {
         return 'Is admin ko koi hostel assign nahi hai';
       }
     }
@@ -171,21 +200,23 @@ class AuthController extends GetxController {
     return null;
   }
 
-  // Role-Based Routing
+  // --------------------------------
+  // ROLE-BASED ROUTING
+  // --------------------------------
+
   String? _getDashboardRoute(dynamic role) {
-    switch (role) {
+    switch (role?.toString().trim().toLowerCase()) {
       case 'super_admin':
         return AppRoutes.superAdminLayout;
 
       case 'owner':
         return AppRoutes.ownerLayout;
 
-      case 'hostel_admin':
-        return AppRoutes.ownerLayout;
-
       case 'admin':
+      case 'hostel_admin':
         return AppRoutes.adminDashboard;
 
+      // User portal is not configured yet.
       case 'user':
         return null;
 
@@ -194,7 +225,10 @@ class AuthController extends GetxController {
     }
   }
 
-  // Verify Current User Is Super Admin
+  // --------------------------------
+  // SUPER ADMIN VERIFICATION
+  // --------------------------------
+
   Future<bool> _isSuperAdmin(User user) async {
     final doc = await _firestore.collection('users').doc(user.uid).get();
 
@@ -202,12 +236,15 @@ class AuthController extends GetxController {
 
     final data = doc.data();
 
-    return data != null &&
-        data['role'] == 'super_admin' &&
-        data['status'] == 'active';
+    if (data == null) return false;
+
+    return data['role'] == 'super_admin' && data['status'] == 'active';
   }
 
-  // Super Admin Email Update Request
+  // --------------------------------
+  // UPDATE SUPER ADMIN EMAIL
+  // --------------------------------
+
   Future<void> updateAdminEmail(String newEmail) async {
     final email = newEmail.trim().toLowerCase();
 
@@ -218,13 +255,12 @@ class AuthController extends GetxController {
 
     if (isLoading.value) return;
 
-    User? user;
     DocumentReference<Map<String, dynamic>>? docRef;
 
     try {
       isLoading.value = true;
 
-      user = _auth.currentUser;
+      final user = _auth.currentUser;
 
       if (user == null) {
         Get.snackbar('Error', 'Please login first');
@@ -246,21 +282,15 @@ class AuthController extends GetxController {
 
       docRef = _firestore.collection('users').doc(user.uid);
 
-      await docRef.update({'pendingEmail': email});
-
       await user.verifyBeforeUpdateEmail(email);
+
+      await docRef.update({'pendingEmail': email});
 
       Get.snackbar(
         'Verification Sent',
         'New Gmail inbox mein verification link check karo.',
       );
     } on FirebaseAuthException catch (e) {
-      if (docRef != null) {
-        try {
-          await docRef.update({'pendingEmail': FieldValue.delete()});
-        } catch (_) {}
-      }
-
       String message = e.message ?? 'Email update failed';
 
       if (e.code == 'requires-recent-login') {
@@ -279,7 +309,10 @@ class AuthController extends GetxController {
     }
   }
 
-  // Sync Email After Verification
+  // --------------------------------
+  // SYNC EMAIL AFTER VERIFICATION
+  // --------------------------------
+
   Future<void> syncAdminEmailAfterVerification() async {
     if (isLoading.value) return;
 
@@ -347,7 +380,10 @@ class AuthController extends GetxController {
     }
   }
 
-  // Logout
+  // --------------------------------
+  // LOGOUT
+  // --------------------------------
+
   Future<void> logout() async {
     try {
       await _auth.signOut();

@@ -52,31 +52,22 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
     switch (selectedIndex) {
       case 0:
         return const SuperAdminDashboard();
-
       case 1:
         return const AllHostelsScreen();
-
       case 2:
         return const OwnersScreen();
-
       case 3:
         return const AdminsScreen();
-
       case 4:
         return const UsersScreen();
-
       case 5:
         return const SystemReportsScreen();
-
       case 6:
         return const AuditLogsScreen();
-
       case 7:
         return const NotificationsScreen();
-
       case 8:
         return const SystemSettingsScreen();
-
       default:
         return const SuperAdminDashboard();
     }
@@ -144,6 +135,8 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
                         title: titles[selectedIndex],
                         subtitle: 'Manage your hostel system',
                         userName: 'Super Admin',
+                        showProfile: false,
+                        showLogout: false,
                       ),
                       Expanded(child: _getSelectedScreen()),
                     ],
@@ -180,6 +173,8 @@ class _SuperAdminLayoutState extends State<SuperAdminLayout> {
                     child: AppHeader(
                       title: titles[selectedIndex],
                       userName: 'Super Admin',
+                      showProfile: false,
+                      showLogout: false,
                     ),
                   ),
                 ],

@@ -198,7 +198,10 @@ class SuperAdminDashboard extends StatelessWidget {
               return _errorMessage('Unable to load hostels.');
             }
 
-            final docs = snapshot.data?.docs ?? [];
+            final docs = (snapshot.data?.docs ?? [])
+                .where((doc) => doc.data()['archived'] != true)
+                .take(5)
+                .toList();
 
             if (docs.isEmpty) {
               return _emptyMessage('No hostel registrations found.');

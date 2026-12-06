@@ -4,63 +4,68 @@ import 'package:get/get.dart';
 class SuperAdminController extends GetxController {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Collections
+  // Firestore collections
   CollectionReference<Map<String, dynamic>> get hostelsCollection =>
       _firestore.collection('hostels');
 
   CollectionReference<Map<String, dynamic>> get usersCollection =>
       _firestore.collection('users');
 
+  CollectionReference<Map<String, dynamic>> get studentsCollection =>
+      _firestore.collection('students');
+
   CollectionReference<Map<String, dynamic>> get activitiesCollection =>
       _firestore.collection('activity_logs');
 
-  // Total Hostels
+  // Total non-archived hostels
   Stream<int> get totalHostels {
-    return hostelsCollection.snapshots().map((s) => s.docs.length);
+    return hostelsCollection.snapshots().map(
+      (snapshot) =>
+          snapshot.docs.where((doc) => doc.data()['archived'] != true).length,
+    );
   }
 
-  // Active Hostels
+  // Active non-archived hostels
   Stream<int> get activeHostels {
-    return hostelsCollection
-        .where('status', isEqualTo: 'active')
-        .snapshots()
-        .map((s) => s.docs.length);
+    return hostelsCollection.snapshots().map(
+      (snapshot) => snapshot.docs.where((doc) {
+        final data = doc.data();
+        return data['archived'] != true && data['status'] == 'active';
+      }).length,
+    );
   }
 
-  // Total Owners
+  // Total owners
   Stream<int> get totalOwners {
     return usersCollection
         .where('role', isEqualTo: 'owner')
         .snapshots()
-        .map((s) => s.docs.length);
+        .map((snapshot) => snapshot.docs.length);
   }
 
-  // Active Owners
+  // Active owners
   Stream<int> get activeOwners {
     return usersCollection
         .where('role', isEqualTo: 'owner')
         .where('status', isEqualTo: 'active')
         .snapshots()
-        .map((s) => s.docs.length);
+        .map((snapshot) => snapshot.docs.length);
   }
 
-  // Total Residents
+  // Total residents from students collection
   Stream<int> get totalResidents {
-    return usersCollection
-        .where('role', isEqualTo: 'user')
-        .snapshots()
-        .map((s) => s.docs.length);
+    return studentsCollection.snapshots().map(
+      (snapshot) => snapshot.docs.length,
+    );
   }
 
-  // Recent Hostel Registrations
+  // Recent hostel registrations
+  // Archived records will be filtered in the dashboard.
   Stream<QuerySnapshot<Map<String, dynamic>>> get recentHostels {
-    return hostelsCollection
-        .orderBy('createdAt', descending: true)
-        .limit(5)
-        .snapshots();
+    return hostelsCollection.orderBy('createdAt', descending: true).snapshots();
   }
 
-  // Recent Owners
+  // Recent owners
   Stream<QuerySnapshot<Map<String, dynamic>>> get recentOwners {
     return usersCollection
         .where('role', isEqualTo: 'owner')
@@ -69,7 +74,7 @@ class SuperAdminController extends GetxController {
         .snapshots();
   }
 
-  // Recent Activities
+  // Recent activities
   Stream<QuerySnapshot<Map<String, dynamic>>> get recentActivities {
     return activitiesCollection
         .orderBy('createdAt', descending: true)
@@ -77,7 +82,7 @@ class SuperAdminController extends GetxController {
         .snapshots();
   }
 
-  // Save an activity record
+  // Save activity record
   Future<void> logActivity({
     required String action,
     required String description,
