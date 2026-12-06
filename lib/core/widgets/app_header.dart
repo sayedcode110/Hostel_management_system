@@ -32,12 +32,17 @@ class AppHeader extends StatefulWidget {
   /// Optional. If null, the role is read from the user's Firestore document.
   final String? role;
 
+  final bool showProfile;
+  final bool showLogout;
+
   /// Optional custom logout. Defaults to AuthController.logout().
   final VoidCallback? onLogout;
 
   const AppHeader({
     super.key,
     required this.title,
+    this.showProfile = true,
+    this.showLogout = true,
     this.subtitle,
     this.userName = 'Admin',
     this.role,
@@ -219,7 +224,7 @@ class _AppHeaderState extends State<AppHeader> {
               ),
 
               // ---------- Profile photo (not in owner panel) ----------
-              if (!inOwnerPanel)
+              if (!inOwnerPanel && widget.showProfile)
                 Tooltip(
                   message: 'Change profile photo',
                   child: InkWell(
@@ -256,7 +261,7 @@ class _AppHeaderState extends State<AppHeader> {
                 ),
 
               // ---------- User name pill (not in owner panel) ----------
-              if (!isMobile && !inOwnerPanel) ...[
+              if (!isMobile && !inOwnerPanel && widget.showProfile) ...[
                 const SizedBox(width: 12),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 260),
@@ -286,7 +291,7 @@ class _AppHeaderState extends State<AppHeader> {
 
               // ---------- Logout ----------
               // Owner panel on wide screens: logout is in the sidebar.
-              if (!(inOwnerPanel && !isMobile)) ...[
+              if (widget.showLogout && !(inOwnerPanel && !isMobile)) ...[
                 const SizedBox(width: 12),
                 InkWell(
                   borderRadius: BorderRadius.circular(14),

@@ -1,23 +1,18 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-
 import 'package:hostels_management_system/controllers/super_admin/super_admin_controller.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
 
-class SuperAdminDashboard extends StatefulWidget {
+class SuperAdminDashboard extends StatelessWidget {
   const SuperAdminDashboard({super.key});
 
   @override
-  State<SuperAdminDashboard> createState() => _SuperAdminDashboardState();
-}
-
-class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
-  final SuperAdminController controller = Get.put(SuperAdminController());
-
-  @override
   Widget build(BuildContext context) {
+    final controller = Get.put(SuperAdminController());
+
     return SingleChildScrollView(
       padding: EdgeInsets.all(
         MediaQuery.of(context).size.width < 600 ? 16 : 28,
@@ -26,18 +21,22 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildWelcomeSection(),
+
           const SizedBox(height: 32),
 
           _sectionTitle('Platform Overview'),
 
           const SizedBox(height: 18),
-          _buildStatistics(),
+
+          _buildStatistics(controller),
 
           const SizedBox(height: 32),
-          _buildHostelRegistrations(),
+
+          _buildHostelRegistrations(controller),
 
           const SizedBox(height: 24),
-          _buildRecentActivities(),
+
+          _buildRecentActivities(controller),
         ],
       ),
     );
@@ -67,7 +66,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // WELCOME SECTION
   Widget _buildWelcomeSection() {
     return HeroBanner(
       eyebrow: HeroBanner.greeting(),
@@ -78,8 +76,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // STATISTICS
-  Widget _buildStatistics() {
+  Widget _buildStatistics(SuperAdminController controller) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -93,7 +90,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: 3,
+          itemCount: 5,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: 18,
@@ -112,17 +109,33 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
 
               case 1:
                 return _liveStatCard(
+                  'Active Hostels',
+                  controller.activeHostels,
+                  Icons.check_circle_outline,
+                  AppColors.success,
+                );
+
+              case 2:
+                return _liveStatCard(
                   'Total Owners',
                   controller.totalOwners,
                   Icons.people_outline,
                   AppColors.secondary,
                 );
 
+              case 3:
+                return _liveStatCard(
+                  'Active Owners',
+                  controller.activeOwners,
+                  Icons.verified_user_outlined,
+                  AppColors.info,
+                );
+
               default:
                 return _liveStatCard(
-                  'Total Admins',
-                  controller.totalAdmins,
-                  Icons.manage_accounts_outlined,
+                  'Total Residents',
+                  controller.totalResidents,
+                  Icons.people_alt_outlined,
                   AppColors.info,
                 );
             }
@@ -132,7 +145,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // FIREBASE LIVE STAT CARD
   Widget _liveStatCard(
     String title,
     Stream<int> stream,
@@ -148,7 +160,6 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
         if (snapshot.hasError) {
           value = '--';
           message = 'Data unavailable';
-          debugPrint('$title Firebase Error: ${snapshot.error}');
         } else if (snapshot.hasData) {
           value = snapshot.data.toString();
           message = 'Updated in real time';
@@ -165,85 +176,199 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard> {
     );
   }
 
-  // HOSTEL REGISTRATIONS
-  Widget _buildHostelRegistrations() {
-    return _buildEmptySection(
-      title: 'Recent Hostel Registrations',
-      icon: Icons.apartment_outlined,
-      message: 'No recent hostel registrations',
-      description: 'Newly registered hostels will appear here.',
-    );
-  }
-
-  // RECENT ACTIVITIES
-  Widget _buildRecentActivities() {
-    return _buildEmptySection(
-      title: 'Recent Activities',
-      icon: Icons.history_rounded,
-      message: 'No recent activities',
-      description: 'System activities will appear here.',
-    );
-  }
-
-  // EMPTY SECTION
-  Widget _buildEmptySection({
-    required String title,
-    required IconData icon,
-    required String message,
-    required String description,
-  }) {
+  Widget _buildHostelRegistrations(SuperAdminController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle(title),
+        _sectionTitle('Recent Hostel Registrations'),
         const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24),
-          decoration: AppDecor.card(),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryLight,
-                      shape: BoxShape.circle,
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: controller.recentHostels,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(30),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return _errorMessage('Unable to load hostels.');
+            }
+
+            final docs = (snapshot.data?.docs ?? [])
+                .where((doc) => doc.data()['archived'] != true)
+                .take(5)
+                .toList();
+
+            if (docs.isEmpty) {
+              return _emptyMessage('No hostel registrations found.');
+            }
+
+            return Column(
+              children: docs.map((doc) {
+                final data = doc.data();
+
+                final name = data['name']?.toString() ?? 'Unnamed Hostel';
+                final owner = data['ownerName']?.toString() ?? 'Not provided';
+                final address = data['address']?.toString() ?? 'Not provided';
+                final email = data['email']?.toString() ?? 'Not provided';
+                final status = data['status']?.toString() ?? 'Pending';
+
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppDecor.card(radius: 14),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(16),
+                      leading: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.apartment_outlined,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      title: Text(
+                        name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Owner: $owner'),
+                            Text('Address: $address'),
+                            Text('Email: $email'),
+                            Text('Status: $status'),
+                          ],
+                        ),
+                      ),
                     ),
-                    child: Icon(icon, size: 34, color: AppColors.primary),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    description,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                );
+              }).toList(),
+            );
+          },
         ),
       ],
     );
   }
+
+  Widget _buildRecentActivities(SuperAdminController controller) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle('Recent Activities'),
+        const SizedBox(height: 16),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: controller.recentActivities,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return _errorMessage('Unable to load activities.');
+            }
+
+            final docs = snapshot.data?.docs ?? [];
+
+            if (docs.isEmpty) {
+              return _emptyMessage('No recent activities found.');
+            }
+
+            return Column(
+              children: docs.map((doc) {
+                final data = doc.data();
+
+                final action = data['action']?.toString() ?? 'Activity';
+                final description = data['description']?.toString() ?? '';
+                final performedBy =
+                    data['performedBy']?.toString() ?? 'Unknown';
+
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppDecor.card(radius: 14),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.all(16),
+                      leading: const CircleAvatar(
+                        backgroundColor: AppColors.primaryLight,
+                        child: Icon(
+                          Icons.history_rounded,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      title: Text(
+                        action,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (description.isNotEmpty) Text(description),
+                          Text('By: $performedBy'),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: AppDecor.card(),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.textSecondary),
+      ),
+    );
+  }
+
+  Widget _errorMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: AppDecor.card(),
+      child: Text(message, style: const TextStyle(color: AppColors.error)),
+    );
+  }
 }
 
-// STAT CARD
 class _StatCard extends StatelessWidget {
   final String title;
   final String value;

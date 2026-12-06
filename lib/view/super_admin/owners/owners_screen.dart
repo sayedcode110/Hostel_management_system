@@ -1,61 +1,90 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/hero_banner.dart';
+import '../../../firebase_options.dart';
 
 class OwnersScreen extends StatefulWidget {
   const OwnersScreen({super.key});
+
   @override
   State<OwnersScreen> createState() => _OwnersScreenState();
 }
 
 class _OwnersScreenState extends State<OwnersScreen> {
   final searchController = TextEditingController();
+  final FirebaseFirestore firestore = FirebaseFirestore.instance;
+
   String filter = 'All';
-  final List<Map<String, String>> records = [];
 
-  // Unused controllers, but kept as requested
-  final TextEditingController nameController = TextEditingController();
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController phoneController = TextEditingController();
-  final TextEditingController locationController = TextEditingController();
-  final TextEditingController hostelsController = TextEditingController();
+  CollectionReference<Map<String, dynamic>> get usersCollection =>
+      firestore.collection('users');
 
-  List<Map<String, String>> get visible => records.where((item) {
-    final q = searchController.text.trim().toLowerCase();
-    final found =
-        item['name'].toString().toLowerCase().contains(q) ||
-        item['email'].toString().toLowerCase().contains(q) ||
-        item['phone'].toString().toLowerCase().contains(q) ||
-        item['location'].toString().toLowerCase().contains(q) ||
-        item['hostels'].toString().toLowerCase().contains(q);
-    return found && (filter == 'All' || item['status'] == filter);
-  }).toList();
+  Stream<QuerySnapshot<Map<String, dynamic>>> get ownersStream =>
+      usersCollection.where('role', isEqualTo: 'owner').snapshots();
 
-  int count(String status) =>
-      records.where((e) => e['status'] == status).length;
+  List<Map<String, String>> convertOwners(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    return docs.map((doc) {
+      final data = doc.data();
+      final rawStatus = (data['status'] ?? 'pending').toString().toLowerCase();
+
+      return {
+        'uid': doc.id,
+        'name': (data['full_name'] ?? data['name'] ?? '').toString(),
+        'email': (data['email'] ?? '').toString(),
+        'phone': (data['phone'] ?? '').toString(),
+        'location': (data['location'] ?? '').toString(),
+        'hostels': (data['hostel_name'] ?? '').toString(),
+        'hostelId': (data['hostelId'] ?? '').toString(),
+        'status': rawStatus == 'active'
+            ? 'Active'
+            : rawStatus == 'suspended'
+            ? 'Suspended'
+            : 'Pending',
+      };
+    }).toList();
+  }
+
+  List<Map<String, String>> visible(List<Map<String, String>> records) {
+    final query = searchController.text.trim().toLowerCase();
+
+    return records.where((item) {
+      final found = [
+        item['name'],
+        item['email'],
+        item['phone'],
+        item['location'],
+        item['hostels'],
+      ].any((value) => (value ?? '').toLowerCase().contains(query));
+
+      return found && (filter == 'All' || item['status'] == filter);
+    }).toList();
+  }
+
+  int count(List<Map<String, String>> records, String status) =>
+      records.where((item) => item['status'] == status).length;
 
   @override
   void dispose() {
     searchController.dispose();
-    nameController.dispose();
-    emailController.dispose();
-    phoneController.dispose();
-    locationController.dispose();
-    hostelsController.dispose();
     super.dispose();
   }
 
-  // ---------- THEME HELPERS ----------
   InputDecoration _inputDecoration({
     String? label,
     String? hint,
     IconData? icon,
   }) {
-    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: color, width: width),
+        );
 
     return InputDecoration(
       labelText: label,
@@ -84,20 +113,84 @@ class _OwnersScreenState extends State<OwnersScreen> {
     color: AppColors.textPrimary,
   );
 
-  void openForm([Map<String, String>? item]) {
+  Future<FirebaseApp> _getSecondaryApp() async {
+    try {
+      return Firebase.app('ownerCreator');
+    } catch (_) {
+      return Firebase.initializeApp(
+        name: 'ownerCreator',
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+  }
+
+  Future<void> openForm([Map<String, String>? item]) async {
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> hostels;
+
+    try {
+      final snapshot = await firestore.collection('hostels').get();
+      final ownerUid = item?['uid'];
+
+      hostels = snapshot.docs.where((doc) {
+        final data = doc.data();
+        final assignedOwner = (data['ownerId'] ?? '').toString();
+        final hostelStatus = (data['status'] ?? 'active')
+            .toString()
+            .toLowerCase();
+        final archived = data['archived'] == true;
+
+        // Current owner ka hostel edit ke liye available rahega.
+        if (assignedOwner == ownerUid && ownerUid != null) {
+          return true;
+        }
+
+        // Naye owner ke liye sirf active, unassigned hostel.
+        return assignedOwner.isEmpty && hostelStatus == 'active' && !archived;
+      }).toList();
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Hostels load nahi huay: $error')));
+      return;
+    }
+
+    if (!mounted) return;
+
     final controllers = <String, TextEditingController>{
       'name': TextEditingController(text: item?['name'] ?? ''),
       'email': TextEditingController(text: item?['email'] ?? ''),
       'phone': TextEditingController(text: item?['phone'] ?? ''),
       'location': TextEditingController(text: item?['location'] ?? ''),
-      'hostels': TextEditingController(text: item?['hostels'] ?? ''),
+      'password': TextEditingController(),
     };
-    String status = item?['status'] ?? 'Pending';
 
-    showDialog(
+    String? selectedHostelId = item?['hostelId'];
+
+    if ((selectedHostelId == null || selectedHostelId.isEmpty) &&
+        (item?['hostels'] ?? '').isNotEmpty) {
+      final matches = hostels.where(
+        (doc) => (doc.data()['name'] ?? '').toString() == item!['hostels'],
+      );
+
+      if (matches.length == 1) {
+        selectedHostelId = matches.first.id;
+      }
+    }
+
+    if (selectedHostelId != null &&
+        !hostels.any((doc) => doc.id == selectedHostelId)) {
+      selectedHostelId = null;
+    }
+
+    String status = item?['status'] ?? 'Active';
+    bool saving = false;
+
+    await showDialog<void>(
       context: context,
-      builder: (dc) => StatefulBuilder(
-        builder: (dc, setD) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
           backgroundColor: AppColors.surface,
           shape: _dialogShape,
           title: Text(
@@ -113,7 +206,6 @@ class _OwnersScreenState extends State<OwnersScreen> {
                   _field(
                     'Name',
                     controllers['name']!,
-                    keyboard: TextInputType.text,
                     icon: Icons.person_outline,
                   ),
                   _field(
@@ -122,6 +214,13 @@ class _OwnersScreenState extends State<OwnersScreen> {
                     keyboard: TextInputType.emailAddress,
                     icon: Icons.email_outlined,
                   ),
+                  if (item == null)
+                    _field(
+                      'Password',
+                      controllers['password']!,
+                      icon: Icons.lock_outline,
+                      obscureText: true,
+                    ),
                   _field(
                     'Phone',
                     controllers['phone']!,
@@ -131,22 +230,62 @@ class _OwnersScreenState extends State<OwnersScreen> {
                   _field(
                     'Location',
                     controllers['location']!,
-                    keyboard: TextInputType.text,
                     icon: Icons.location_on_outlined,
                   ),
-                  _field(
-                    'Hostels count',
-                    controllers['hostels']!,
-                    keyboard: TextInputType.number,
-                    icon: Icons.apartment_outlined,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedHostelId,
+                      isExpanded: true,
+                      decoration: _inputDecoration(
+                        label: 'Assign Hostel',
+                        icon: Icons.apartment_outlined,
+                      ),
+                      hint: const Text('Select an available hostel'),
+                      items: hostels.map((doc) {
+                        final name = (doc.data()['name'] ?? 'Unnamed Hostel')
+                            .toString();
+
+                        return DropdownMenuItem<String>(
+                          value: doc.id,
+                          child: Text(name, overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                              setDialogState(() {
+                                selectedHostelId = value;
+                              });
+                            },
+                    ),
                   ),
+                  if (hostels.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'No available hostels. Create an active hostel first.',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
                   DropdownButtonFormField<String>(
                     initialValue: status,
                     decoration: _inputDecoration(label: 'Status'),
-                    items: ['Active', 'Pending', 'Suspended']
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    items: const ['Active', 'Pending', 'Suspended']
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(value),
+                          ),
+                        )
                         .toList(),
-                    onChanged: (v) => setD(() => status = v ?? status),
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            setDialogState(() {
+                              status = value ?? status;
+                            });
+                          },
                   ),
                 ],
               ),
@@ -154,90 +293,293 @@ class _OwnersScreenState extends State<OwnersScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dc),
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               style: _primaryButton,
-              onPressed: () {
-                if (controllers.values.any((c) => c.text.trim().isEmpty)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please complete all fields')),
-                  );
-                  return;
-                }
-                final data = <String, String>{
-                  'name': controllers['name']!.text.trim(),
-                  'email': controllers['email']!.text.trim(),
-                  'phone': controllers['phone']!.text.trim(),
-                  'location': controllers['location']!.text.trim(),
-                  'hostels': controllers['hostels']!.text.trim(),
-                  'status': status,
-                };
-                setState(() {
-                  if (item == null) {
-                    records.add(data);
-                  } else {
-                    records[records.indexOf(item)] = data;
-                  }
-                });
-                Navigator.pop(dc);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      item == null ? 'Owner added' : 'Owner updated',
-                    ),
-                  ),
-                );
-              },
-              child: Text(item == null ? 'Add' : 'Save'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final requiredFields = [
+                        controllers['name']!,
+                        controllers['email']!,
+                        controllers['phone']!,
+                        controllers['location']!,
+                      ];
+
+                      if (requiredFields.any(
+                        (controller) => controller.text.trim().isEmpty,
+                      )) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please complete all fields'),
+                          ),
+                        );
+                        return;
+                      }
+
+                      if (selectedHostelId == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please select a hostel'),
+                          ),
+                        );
+                        return;
+                      }
+
+                      final email = controllers['email']!.text.trim();
+                      final password = controllers['password']!.text.trim();
+
+                      if (item == null && password.length < 6) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Password must be at least 6 characters',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+
+                      setDialogState(() => saving = true);
+
+                      FirebaseAuth? secondaryAuth;
+                      User? createdUser;
+
+                      try {
+                        final uid = item?['uid'];
+
+                        if (item == null) {
+                          final secondaryApp = await _getSecondaryApp();
+                          secondaryAuth = FirebaseAuth.instanceFor(
+                            app: secondaryApp,
+                          );
+
+                          final credential = await secondaryAuth
+                              .createUserWithEmailAndPassword(
+                                email: email,
+                                password: password,
+                              );
+
+                          createdUser = credential.user;
+
+                          if (createdUser == null) {
+                            throw Exception(
+                              'Authentication account not created',
+                            );
+                          }
+                        }
+
+                        final ownerUid = uid ?? createdUser!.uid;
+
+                        final selectedHostel = hostels.firstWhere(
+                          (doc) => doc.id == selectedHostelId,
+                        );
+
+                        final hostelName = (selectedHostel.data()['name'] ?? '')
+                            .toString();
+
+                        final firestoreStatus = status == 'Active'
+                            ? 'active'
+                            : status == 'Suspended'
+                            ? 'suspended'
+                            : 'pending';
+
+                        final ownerRef = usersCollection.doc(ownerUid);
+                        final newHostelRef = firestore
+                            .collection('hostels')
+                            .doc(selectedHostelId);
+
+                        final oldHostelId = item?['hostelId'];
+
+                        final oldHostelRef =
+                            oldHostelId != null && oldHostelId.isNotEmpty
+                            ? firestore.collection('hostels').doc(oldHostelId)
+                            : null;
+
+                        await firestore.runTransaction((transaction) async {
+                          final newHostelSnapshot = await transaction.get(
+                            newHostelRef,
+                          );
+
+                          DocumentSnapshot<Map<String, dynamic>>?
+                          oldHostelSnapshot;
+
+                          if (oldHostelRef != null &&
+                              oldHostelRef.id != newHostelRef.id) {
+                            oldHostelSnapshot = await transaction.get(
+                              oldHostelRef,
+                            );
+                          }
+
+                          if (!newHostelSnapshot.exists) {
+                            throw Exception('Selected hostel no longer exists');
+                          }
+
+                          final newHostelData = newHostelSnapshot.data()!;
+                          final assignedOwner = (newHostelData['ownerId'] ?? '')
+                              .toString();
+
+                          if (assignedOwner.isNotEmpty &&
+                              assignedOwner != ownerUid) {
+                            throw Exception(
+                              'This hostel is already assigned to another owner',
+                            );
+                          }
+
+                          if (oldHostelSnapshot != null &&
+                              oldHostelSnapshot.exists) {
+                            final oldData = oldHostelSnapshot.data()!;
+
+                            if (oldData['ownerId'] == ownerUid) {
+                              transaction.update(oldHostelRef!, {
+                                'ownerId': FieldValue.delete(),
+                                'ownerName': FieldValue.delete(),
+                                'updatedAt': FieldValue.serverTimestamp(),
+                              });
+                            }
+                          }
+
+                          transaction.update(newHostelRef, {
+                            'ownerId': ownerUid,
+                            'ownerName': controllers['name']!.text.trim(),
+                            'updatedAt': FieldValue.serverTimestamp(),
+                          });
+
+                          transaction.set(ownerRef, {
+                            'uid': ownerUid,
+                            'name': controllers['name']!.text.trim(),
+                            'full_name': controllers['name']!.text.trim(),
+                            'email': email,
+                            'phone': controllers['phone']!.text.trim(),
+                            'location': controllers['location']!.text.trim(),
+                            'hostelId': selectedHostelId,
+                            'hostel_name': hostelName,
+                            'role': 'owner',
+                            'status': firestoreStatus,
+                            'updatedAt': FieldValue.serverTimestamp(),
+                            if (item == null)
+                              'createdAt': FieldValue.serverTimestamp(),
+                          }, SetOptions(merge: true));
+                        });
+
+                        if (!dialogContext.mounted) return;
+
+                        Navigator.pop(dialogContext);
+
+                        if (!mounted) return;
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              item == null
+                                  ? 'Owner account created and hostel assigned'
+                                  : 'Owner and hostel connection updated',
+                            ),
+                          ),
+                        );
+                      } catch (error) {
+                        if (createdUser != null) {
+                          try {
+                            await createdUser.delete();
+                          } catch (_) {
+                            // Cleanup may require recent authentication.
+                          }
+                        }
+
+                        if (dialogContext.mounted) {
+                          setDialogState(() => saving = false);
+                        }
+
+                        if (!mounted) return;
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Firebase error: $error')),
+                        );
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(item == null ? 'Create Owner' : 'Save Changes'),
             ),
           ],
         ),
       ),
-    ).then((_) => controllers.values.forEach((c) => c.dispose()));
+    );
+
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
   }
 
-  void remove(Map<String, String> item) {
-    showDialog(
+  Future<void> suspendOwner(Map<String, String> item) async {
+    final uid = item['uid'];
+
+    if (uid == null || uid.isEmpty) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dc) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: _dialogShape,
-        title: const Text('Delete record?', style: _dialogTitle),
+        title: const Text('Suspend owner?', style: _dialogTitle),
         content: const Text(
-          'This record will be removed from this screen.',
+          'Owner ka status Suspended ho jayega. '
+          'Profile aur hostel record delete nahi honge.',
           style: TextStyle(color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dc),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
             ),
-            onPressed: () {
-              setState(() => records.remove(item));
-              Navigator.pop(dc);
-            },
-            child: const Text('Delete'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Suspend'),
           ),
         ],
       ),
     );
+
+    if (confirmed != true) return;
+
+    try {
+      await usersCollection.doc(uid).update({
+        'status': 'suspended',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Owner suspended successfully')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Suspend failed: $error')));
+    }
   }
 
   void details(Map<String, String> item) {
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (dc) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: _dialogShape,
         title: Text(item['name'] ?? 'Owner Details', style: _dialogTitle),
@@ -245,11 +587,12 @@ class _OwnersScreenState extends State<OwnersScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: item.entries
+              .where((entry) => entry.key != 'uid')
               .map(
-                (e) => Padding(
+                (entry) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
-                    '${e.key}: ${e.value}',
+                    '${entry.key}: ${entry.value}',
                     style: const TextStyle(color: AppColors.textPrimary),
                   ),
                 ),
@@ -258,7 +601,7 @@ class _OwnersScreenState extends State<OwnersScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dc),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Close'),
           ),
         ],
@@ -268,181 +611,190 @@ class _OwnersScreenState extends State<OwnersScreen> {
 
   Widget _field(
     String label,
-    TextEditingController c, {
+    TextEditingController controller, {
     TextInputType keyboard = TextInputType.text,
     IconData? icon,
+    bool obscureText = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
-        controller: c,
+        controller: controller,
         keyboardType: keyboard,
+        obscureText: obscureText,
         decoration: _inputDecoration(label: label, icon: icon),
       ),
     );
   }
 
-  Color statusColor(String s) => s == 'Active'
-      ? AppColors.success
-      : s == 'Pending'
-      ? AppColors.warning
-      : AppColors.error;
+  Color statusColor(String status) {
+    if (status == 'Active') return AppColors.success;
+    if (status == 'Pending') return AppColors.warning;
+    return AppColors.error;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            HeroBanner(
-              eyebrow: 'Owner management',
-              title: 'Owner Directory',
-              subtitle: 'Manage, review and update owner records',
-              stats: [
-                HeroStat('${records.length}', 'Total'),
-                HeroStat('${count('Active')}', 'Active'),
-                HeroStat('${count('Pending')}', 'Pending'),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Row(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: ownersStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Firebase error: ${snapshot.error}'));
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final records = convertOwners(snapshot.data?.docs ?? []);
+          final filtered = visible(records);
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _sectionTitle('All Owners')),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: () => openForm(),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add Owner'),
-                  style: _primaryButton.copyWith(
-                    padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                HeroBanner(
+                  eyebrow: 'Owner management',
+                  title: 'Owner Directory',
+                  subtitle: 'Manage, review and update owner records',
+                  stats: [
+                    HeroStat('${records.length}', 'Total'),
+                    HeroStat('${count(records, 'Active')}', 'Active'),
+                    HeroStat('${count(records, 'Pending')}', 'Pending'),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(child: _sectionTitle('All Owners')),
+                    const SizedBox(width: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => openForm(),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add Owner'),
+                      style: _primaryButton,
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              children: [
-                _stat('Total', records.length, Icons.groups, AppColors.primary),
-                _stat(
-                  'Active',
-                  count('Active'),
-                  Icons.check_circle,
-                  AppColors.success,
-                ),
-                _stat(
-                  'Pending',
-                  count('Pending'),
-                  Icons.schedule,
-                  AppColors.warning,
-                ),
-                _stat(
-                  'Suspended',
-                  count('Suspended'),
-                  Icons.block,
-                  AppColors.error,
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: AppDecor.card(),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: _inputDecoration(
-                      hint: 'Search records...',
-                      icon: Icons.search,
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  children: [
+                    _stat(
+                      'Total',
+                      records.length,
+                      Icons.groups,
+                      AppColors.primary,
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      spacing: 8,
-                      children: ['All', 'Active', 'Pending', 'Suspended']
-                          .map(
-                            (s) => ChoiceChip(
-                              label: Text(s),
-                              selected: filter == s,
-                              onSelected: (_) => setState(() => filter = s),
-                              selectedColor: AppColors.primaryLight,
-                              labelStyle: TextStyle(
-                                color: filter == s
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
+                    _stat(
+                      'Active',
+                      count(records, 'Active'),
+                      Icons.check_circle,
+                      AppColors.success,
+                    ),
+                    _stat(
+                      'Pending',
+                      count(records, 'Pending'),
+                      Icons.schedule,
+                      AppColors.warning,
+                    ),
+                    _stat(
+                      'Suspended',
+                      count(records, 'Suspended'),
+                      Icons.block,
+                      AppColors.error,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: AppDecor.card(),
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: searchController,
+                        onChanged: (_) => setState(() {}),
+                        decoration: _inputDecoration(
+                          hint: 'Search records...',
+                          icon: Icons.search,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          children: ['All', 'Active', 'Pending', 'Suspended']
+                              .map(
+                                (value) => ChoiceChip(
+                                  label: Text(value),
+                                  selected: filter == value,
+                                  onSelected: (_) {
+                                    setState(() => filter = value);
+                                  },
+                                  selectedColor: AppColors.primaryLight,
+                                  labelStyle: TextStyle(
+                                    color: filter == value
+                                        ? AppColors.primary
+                                        : AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  side: const BorderSide(
+                                    color: AppColors.border,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      if (filtered.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 44),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.person_add_alt_1,
+                                size: 42,
+                                color: AppColors.primary,
                               ),
-                              side: const BorderSide(color: AppColors.border),
-                            ),
-                          )
-                          .toList(),
-                    ),
+                              const SizedBox(height: 12),
+                              Text(
+                                records.isEmpty
+                                    ? 'No owner records yet'
+                                    : 'No matching records',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                records.isEmpty
+                                    ? 'Create your first owner.'
+                                    : 'Try another search or filter.',
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ...filtered.map((item) => _tile(item)),
+                    ],
                   ),
-                  const SizedBox(height: 18),
-                  if (visible.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 44),
-                      decoration: BoxDecoration(
-                        color: AppColors.zebra,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: const BoxDecoration(
-                              color: AppColors.primaryLight,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              records.isEmpty
-                                  ? Icons.person_add_alt_1
-                                  : Icons.search_off,
-                              size: 36,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            records.isEmpty
-                                ? 'No owner records yet'
-                                : 'No matching records',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            records.isEmpty
-                                ? 'Use Add Owner to create your first record.'
-                                : 'Try another search or filter.',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ...visible.map((item) => _tile(item)),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -514,80 +866,91 @@ class _OwnersScreenState extends State<OwnersScreen> {
   }
 
   Widget _tile(Map<String, String> item) {
+    final status = item['status'] ?? 'Pending';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: AppDecor.card(radius: 14),
-      child: LayoutBuilder(
-        builder: (context, c) => Row(
-          children: [
-            Container(
-              height: 46,
-              width: 46,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.person, color: AppColors.primary),
+      child: Row(
+        children: [
+          Container(
+            height: 46,
+            width: 46,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item['name'] ?? '',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+            child: const Icon(Icons.person, color: AppColors.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item['name'] ?? '',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    item.entries
-                        .where((e) => e.key != 'status')
-                        .map((e) => e.value)
-                        .join(' • '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: statusColor(item['status']!).withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                item['status']!.toUpperCase(),
-                style: TextStyle(
-                  color: statusColor(item['status']!),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
                 ),
-              ),
-            ),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
-              onSelected: (v) => v == 'view'
-                  ? details(item)
-                  : v == 'edit'
-                  ? openForm(item)
-                  : remove(item),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'view', child: Text('View details')),
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                const SizedBox(height: 5),
+                Text(
+                  [
+                    item['email'],
+                    item['phone'],
+                    item['location'],
+                    item['hostels'],
+                  ].where((value) => (value ?? '').isNotEmpty).join(' • '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: statusColor(status).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              status.toUpperCase(),
+              style: TextStyle(
+                color: statusColor(status),
+                fontWeight: FontWeight.w800,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+            onSelected: (value) {
+              if (value == 'view') {
+                details(item);
+              } else if (value == 'edit') {
+                openForm(item);
+              } else if (value == 'suspend') {
+                suspendOwner(item);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'view', child: Text('View details')),
+              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              if (status != 'Suspended')
+                const PopupMenuItem(
+                  value: 'suspend',
+                  child: Text('Suspend owner'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

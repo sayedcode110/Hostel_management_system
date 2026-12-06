@@ -1,9 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/widgets/custom_button.dart';
-import '../../../core/widgets/custom_textfield.dart';
-import '../../../core/widgets/hero_banner.dart';
+import '../../../firebase_options.dart';
 
 class AdminsScreen extends StatefulWidget {
   const AdminsScreen({super.key});
@@ -13,326 +14,456 @@ class AdminsScreen extends StatefulWidget {
 }
 
 class _AdminsScreenState extends State<AdminsScreen> {
-  final TextEditingController searchController = TextEditingController();
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final TextEditingController _searchController = TextEditingController();
 
-  String selectedFilter = 'All';
+  String _search = '';
+  String _statusFilter = 'all';
+  bool _isCreating = false;
 
-  final List<Map<String, dynamic>> admins = [
-    {
-      'name': 'Ali Raza',
-      'email': 'ali@gmail.com',
-      'phone': '+92 300 1112233',
-      'hostel': 'Al Madina Boys Hostel',
-      'location': 'Hyderabad',
-      'status': 'Active',
-    },
-    {
-      'name': 'Usman Ahmed',
-      'email': 'usman@gmail.com',
-      'phone': '+92 301 2223344',
-      'hostel': 'City Student Hostel',
-      'location': 'Karachi',
-      'status': 'Pending',
-    },
-    {
-      'name': 'Fatima Noor',
-      'email': 'fatima@gmail.com',
-      'phone': '+92 302 3334455',
-      'hostel': 'Royal Girls Hostel',
-      'location': 'Sukkur',
-      'status': 'Active',
-    },
-    {
-      'name': 'Bilal Hussain',
-      'email': 'bilal@gmail.com',
-      'phone': '+92 303 4445566',
-      'hostel': 'Student Residence',
-      'location': 'Nawabshah',
-      'status': 'Suspended',
-    },
-  ];
-
-  List<Map<String, dynamic>> get filteredAdmins {
-    final query = searchController.text.toLowerCase();
-
-    return admins.where((admin) {
-      final matchesSearch =
-          admin['name'].toString().toLowerCase().contains(query) ||
-          admin['email'].toString().toLowerCase().contains(query) ||
-          admin['hostel'].toString().toLowerCase().contains(query) ||
-          admin['location'].toString().toLowerCase().contains(query);
-
-      final matchesFilter =
-          selectedFilter == 'All' || admin['status'] == selectedFilter;
-
-      return matchesSearch && matchesFilter;
-    }).toList();
-  }
-
-  int get activeCount => admins.where((a) => a['status'] == 'Active').length;
-
-  int get pendingCount => admins.where((a) => a['status'] == 'Pending').length;
-
-  int get suspendedCount =>
-      admins.where((a) => a['status'] == 'Suspended').length;
+  CollectionReference<Map<String, dynamic>> get _users =>
+      _firestore.collection('users');
 
   @override
   void dispose() {
-    searchController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  // ---------- THEME HELPERS ----------
-  RoundedRectangleBorder get _dialogShape =>
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(20));
+  Future<FirebaseApp> _getSecondaryApp() async {
+    for (final app in Firebase.apps) {
+      if (app.name == 'adminCreator') return app;
+    }
 
-  static const TextStyle _dialogTitle = TextStyle(
-    fontWeight: FontWeight.w800,
-    color: AppColors.textPrimary,
-  );
-
-  InputDecoration _inputDecoration({String? label}) {
-    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
-
-    return InputDecoration(
-      labelText: label,
-      filled: true,
-      fillColor: AppColors.fieldFill,
-      border: border(AppColors.border),
-      enabledBorder: border(AppColors.border),
-      focusedBorder: border(AppColors.primary, 1.5),
+    return Firebase.initializeApp(
+      name: 'adminCreator',
+      options: DefaultFirebaseOptions.currentPlatform,
     );
   }
 
-  ButtonStyle get _primaryButton => ElevatedButton.styleFrom(
-    backgroundColor: AppColors.primary,
-    foregroundColor: Colors.white,
-    elevation: 0,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-  );
+  void _showMessage(String message) {
+    if (!mounted) return;
 
-  void updateStatus(int index, String status) {
-    setState(() {
-      admins[index]['status'] = status;
-    });
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Admin status changed to $status')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void showAdminDialog({Map<String, dynamic>? admin, int? index}) {
-    final nameController = TextEditingController(text: admin?['name'] ?? '');
-    final emailController = TextEditingController(text: admin?['email'] ?? '');
-    final phoneController = TextEditingController(text: admin?['phone'] ?? '');
-    final hostelController = TextEditingController(
-      text: admin?['hostel'] ?? '',
-    );
-    final locationController = TextEditingController(
-      text: admin?['location'] ?? '',
-    );
+  Future<void> _updateStatus(String uid, String status) async {
+    if (uid == FirebaseAuth.instance.currentUser?.uid) {
+      _showMessage('You cannot deactivate your own account.');
+      return;
+    }
 
-    String status = admin?['status'] ?? 'Pending';
+    try {
+      await _users.doc(uid).update({
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
-    showDialog(
+      _showMessage('Admin status updated successfully.');
+    } catch (e) {
+      _showMessage('Unable to update status: $e');
+    }
+  }
+
+  Future<void> _confirmStatusChange(String uid, String currentStatus) async {
+    final newStatus = currentStatus == 'active' ? 'disabled' : 'active';
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: AppColors.surface,
-              shape: _dialogShape,
-              title: Text(
-                admin == null ? 'Add New Admin' : 'Edit Admin',
-                style: _dialogTitle,
-              ),
-              content: SizedBox(
-                width: 450,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _dialogField('Full Name', nameController),
-                      _dialogField(
-                        'Email Address',
-                        emailController,
-                        keyboardType: TextInputType.emailAddress,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          newStatus == 'active' ? 'Activate Admin?' : 'Disable Admin?',
+        ),
+        content: Text(
+          'Are you sure you want to ${newStatus == 'active' ? 'activate' : 'disable'} this admin?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(newStatus == 'active' ? 'Activate' : 'Disable'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _updateStatus(uid, newStatus);
+    }
+  }
+
+  Future<void> _showCreateAdminDialog() async {
+    if (_isCreating) return;
+
+    setState(() => _isCreating = true);
+
+    try {
+      final hostelSnapshot = await _firestore.collection('hostels').get();
+
+      final hostels = hostelSnapshot.docs.where((doc) {
+        final data = doc.data();
+        final status = (data['status'] ?? 'active').toString().toLowerCase();
+
+        return status == 'active' && data['archived'] != true;
+      }).toList();
+
+      if (!mounted) return;
+
+      if (hostels.isEmpty) {
+        _showMessage('No active hostel found. Create a hostel first.');
+        return;
+      }
+
+      final nameController = TextEditingController();
+      final emailController = TextEditingController();
+      final passwordController = TextEditingController();
+      final phoneController = TextEditingController();
+
+      final formKey = GlobalKey<FormState>();
+
+      String? selectedHostelId;
+      bool obscurePassword = true;
+      bool isSaving = false;
+
+      try {
+        final created = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) {
+            return StatefulBuilder(
+              builder: (context, setDialogState) {
+                return AlertDialog(
+                  title: const Text('Create Hostel Admin'),
+                  content: SizedBox(
+                    width: 440,
+                    child: SingleChildScrollView(
+                      child: Form(
+                        key: formKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextFormField(
+                              controller: nameController,
+                              decoration: _decoration(
+                                label: 'Full Name',
+                                hint: 'Enter admin name',
+                                icon: Icons.person_outline,
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Name is required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: _decoration(
+                                label: 'Email Address',
+                                hint: 'admin@example.com',
+                                icon: Icons.email_outlined,
+                              ),
+                              validator: (value) {
+                                final email = value?.trim() ?? '';
+                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(email)) {
+                                  return 'Enter a valid email';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: passwordController,
+                              obscureText: obscurePassword,
+                              decoration:
+                                  _decoration(
+                                    label: 'Password',
+                                    hint: 'Minimum 6 characters',
+                                    icon: Icons.lock_outline,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      onPressed: () {
+                                        setDialogState(() {
+                                          obscurePassword = !obscurePassword;
+                                        });
+                                      },
+                                      icon: Icon(
+                                        obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                    ),
+                                  ),
+                              validator: (value) =>
+                                  value == null || value.length < 6
+                                  ? 'Password must be at least 6 characters'
+                                  : null,
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: phoneController,
+                              keyboardType: TextInputType.phone,
+                              decoration: _decoration(
+                                label: 'Phone Number',
+                                hint: 'Enter phone number',
+                                icon: Icons.phone_outlined,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            DropdownButtonFormField<String>(
+                              initialValue: selectedHostelId,
+                              isExpanded: true,
+                              decoration: _decoration(
+                                label: 'Assign Hostel',
+                                icon: Icons.apartment_outlined,
+                              ),
+                              hint: const Text('Select a hostel'),
+                              items: hostels.map((doc) {
+                                final data = doc.data();
+                                final name =
+                                    (data['name'] ??
+                                            data['hostel_name'] ??
+                                            'Unnamed Hostel')
+                                        .toString();
+
+                                return DropdownMenuItem(
+                                  value: doc.id,
+                                  child: Text(
+                                    name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: isSaving
+                                  ? null
+                                  : (value) {
+                                      setDialogState(() {
+                                        selectedHostelId = value;
+                                      });
+                                    },
+                              validator: (value) =>
+                                  value == null || value.isEmpty
+                                  ? 'Please select a hostel'
+                                  : null,
+                            ),
+                          ],
+                        ),
                       ),
-                      _dialogField(
-                        'Phone Number',
-                        phoneController,
-                        keyboardType: TextInputType.phone,
-                      ),
-                      _dialogField('Hostel Name', hostelController),
-                      _dialogField('Location', locationController),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: status,
-                        decoration: _inputDecoration(label: 'Admin Status'),
-                        items: ['Active', 'Pending', 'Suspended'].map((s) {
-                          return DropdownMenuItem(value: s, child: Text(s));
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() => status = value);
-                          }
-                        },
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: _primaryButton,
-                  onPressed: () {
-                    final values = [
-                      nameController.text,
-                      emailController.text,
-                      phoneController.text,
-                      hostelController.text,
-                      locationController.text,
-                    ];
+                  actions: [
+                    TextButton(
+                      onPressed: isSaving
+                          ? null
+                          : () => Navigator.pop(dialogContext, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              if (!formKey.currentState!.validate()) {
+                                return;
+                              }
 
-                    if (values.any((v) => v.trim().isEmpty)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please fill all fields')),
-                      );
-                      return;
-                    }
+                              setDialogState(() => isSaving = true);
 
-                    if (!emailController.text.contains('@')) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Enter a valid email address'),
-                        ),
-                      );
-                      return;
-                    }
+                              User? createdUser;
+                              FirebaseAuth? secondaryAuth;
 
-                    final newAdmin = {
-                      'name': nameController.text.trim(),
-                      'email': emailController.text.trim(),
-                      'phone': phoneController.text.trim(),
-                      'hostel': hostelController.text.trim(),
-                      'location': locationController.text.trim(),
-                      'status': status,
-                    };
+                              try {
+                                final selectedHostel = hostels.firstWhere(
+                                  (doc) => doc.id == selectedHostelId,
+                                );
 
-                    setState(() {
-                      if (index == null) {
-                        admins.add(newAdmin);
-                      } else {
-                        admins[index] = newAdmin;
-                      }
-                    });
+                                final hostelData = selectedHostel.data();
+                                final hostelName =
+                                    (hostelData['name'] ??
+                                            hostelData['hostel_name'] ??
+                                            'Unnamed Hostel')
+                                        .toString();
 
-                    Navigator.pop(dialogContext);
+                                final app = await _getSecondaryApp();
+                                secondaryAuth = FirebaseAuth.instanceFor(
+                                  app: app,
+                                );
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          index == null
-                              ? 'Admin added successfully'
-                              : 'Admin updated successfully',
-                        ),
-                      ),
-                    );
-                  },
-                  child: Text(admin == null ? 'Add Admin' : 'Save Changes'),
-                ),
-              ],
+                                final credential = await secondaryAuth
+                                    .createUserWithEmailAndPassword(
+                                      email: emailController.text
+                                          .trim()
+                                          .toLowerCase(),
+                                      password: passwordController.text,
+                                    );
+
+                                createdUser = credential.user;
+
+                                if (createdUser == null) {
+                                  throw Exception(
+                                    'Firebase account creation failed.',
+                                  );
+                                }
+
+                                await _users.doc(createdUser.uid).set({
+                                  'uid': createdUser.uid,
+                                  'name': nameController.text.trim(),
+                                  'full_name': nameController.text.trim(),
+                                  'email': emailController.text
+                                      .trim()
+                                      .toLowerCase(),
+                                  'phone': phoneController.text.trim(),
+                                  'role': 'admin',
+                                  'hostelId': selectedHostel.id,
+                                  'hostel_name': hostelName,
+                                  'status': 'active',
+                                  'createdAt': FieldValue.serverTimestamp(),
+                                  'updatedAt': FieldValue.serverTimestamp(),
+                                });
+
+                                await secondaryAuth.signOut();
+
+                                if (dialogContext.mounted) {
+                                  Navigator.pop(dialogContext, true);
+                                }
+                              } catch (e) {
+                                if (createdUser != null) {
+                                  try {
+                                    await createdUser.delete();
+                                  } catch (_) {}
+                                }
+
+                                try {
+                                  await secondaryAuth?.signOut();
+                                } catch (_) {}
+
+                                if (dialogContext.mounted) {
+                                  setDialogState(() => isSaving = false);
+                                  ScaffoldMessenger.of(dialogContext)
+                                      .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Admin creation failed: $e',
+                                          ),
+                                        ),
+                                      );
+                                }
+                              }
+                            },
+                      icon: isSaving
+                          ? const SizedBox(
+                              height: 16,
+                              width: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.person_add_alt_1),
+                      label: Text(isSaving ? 'Creating...' : 'Create Admin'),
+                    ),
+                  ],
+                );
+              },
             );
           },
         );
-      },
-    ).then((_) {
-      nameController.dispose();
-      emailController.dispose();
-      phoneController.dispose();
-      hostelController.dispose();
-      locationController.dispose();
-    });
+
+        if (created == true) {
+          _showMessage('Admin account created successfully.');
+        }
+      } finally {
+        nameController.dispose();
+        emailController.dispose();
+        passwordController.dispose();
+        phoneController.dispose();
+      }
+    } catch (e) {
+      _showMessage('Unable to create admin: $e');
+    } finally {
+      if (mounted) setState(() => _isCreating = false);
+    }
   }
 
-  Widget _dialogField(
-    String label,
-    TextEditingController controller, {
-    TextInputType keyboardType = TextInputType.text,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 13),
-      child: CustomTextField(
-        label: label,
-        hint: 'Enter $label',
-        controller: controller,
-        keyboardType: keyboardType,
+  InputDecoration _decoration({String? hint, String? label, IconData? icon}) {
+    return InputDecoration(
+      hintText: hint,
+      labelText: label,
+      prefixIcon: icon == null ? null : Icon(icon),
+      filled: true,
+      fillColor: AppColors.fieldFill,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
     );
   }
 
-  void showAdminDetails(Map<String, dynamic> admin) {
+  void _showDetails(String uid, Map<String, dynamic> data) {
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: _dialogShape,
-          title: const Text('Admin Details', style: _dialogTitle),
-          content: Column(
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Admin Details'),
+        content: SingleChildScrollView(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _detailRow('Full Name', admin['name']),
-              _detailRow('Email', admin['email']),
-              _detailRow('Phone', admin['phone']),
-              _detailRow('Hostel', admin['hostel']),
-              _detailRow('Location', admin['location']),
-              _detailRow('Status', admin['status']),
+              _detail('Name', '${data['name'] ?? 'Unknown'}'),
+              _detail('Email', '${data['email'] ?? 'No email'}'),
+              _detail('Phone', '${data['phone'] ?? 'Not provided'}'),
+              _detail('Role', '${data['role'] ?? 'admin'}'),
+              _detail('Status', '${data['status'] ?? 'Not specified'}'),
+              _detail('Hostel', '${data['hostel_name'] ?? 'Not specified'}'),
+              _detail(
+                'Hostel ID',
+                '${data['hostelId'] ?? data['hostel_id'] ?? 'Not assigned'}',
+              ),
+              _detail('UID', uid),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _detailRow(String label, String value) {
+  Widget _detail(String title, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 90,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
+          Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
             ),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
+          const SizedBox(height: 4),
+          SelectableText(
+            value,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -340,458 +471,391 @@ class _AdminsScreenState extends State<AdminsScreen> {
     );
   }
 
-  void deleteAdmin(int index) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: _dialogShape,
-          title: const Text('Delete Admin?', style: _dialogTitle),
-          content: const Text(
-            'Are you sure you want to delete this admin?',
-            style: TextStyle(color: AppColors.textSecondary),
+  Widget _statCard(String title, int value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.card(radius: 16),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: AppColors.primary),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
-              ),
-              onPressed: () {
-                setState(() => admins.removeAt(index));
-                Navigator.pop(dialogContext);
-
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Admin deleted')));
-              },
-              child: const Text('Delete'),
+                const SizedBox(height: 5),
+                Text(
+                  '$value',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+
+  Widget _adminTile(String uid, Map<String, dynamic> data) {
+    final name = (data['name'] ?? 'Unknown').toString();
+    final email = (data['email'] ?? 'No email').toString();
+    final hostelName = (data['hostel_name'] ?? 'No hostel assigned').toString();
+    final status = (data['status'] ?? 'inactive').toString().toLowerCase();
+
+    final isActive = status == 'active';
+    final isCurrentUser = uid == FirebaseAuth.instance.currentUser?.uid;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: AppDecor.card(radius: 14),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 10,
+          ),
+          onTap: () => _showDetails(uid, data),
+          leading: CircleAvatar(
+            backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+            child: const Icon(
+              Icons.admin_panel_settings_outlined,
+              color: AppColors.primary,
+            ),
+          ),
+          title: Text(
+            name,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  email,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  hostelName,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _statusBadge(
+                      status,
+                      isActive ? AppColors.success : AppColors.error,
+                    ),
+                    if (isCurrentUser) _statusBadge('YOU', AppColors.primary),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          trailing: PopupMenuButton<String>(
+            onSelected: (_) => _confirmStatusChange(uid, status),
+            itemBuilder: (context) => [
+              if (!isActive)
+                const PopupMenuItem(
+                  value: 'active',
+                  child: Text('Activate Admin'),
+                ),
+              if (isActive && !isCurrentUser)
+                const PopupMenuItem(
+                  value: 'disabled',
+                  child: Text('Disable Admin'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyState(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(35),
+      decoration: AppDecor.card(radius: 16),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.admin_panel_settings_outlined,
+            size: 48,
+            color: AppColors.primary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            HeroBanner(
-              eyebrow: 'Admin management',
-              title: 'All Registered Admins',
-              subtitle: 'View and manage hostel administrator accounts.',
-              stats: [
-                HeroStat('${admins.length}', 'Total'),
-                HeroStat('$activeCount', 'Active'),
-                HeroStat('$pendingCount', 'Pending'),
-              ],
+    final isMobile = MediaQuery.of(context).size.width < 650;
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _users
+          .where('role', whereIn: ['admin', 'hostel_admin'])
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('Failed to load admins: ${snapshot.error}'),
             ),
-            const SizedBox(height: 24),
-            _buildTopSection(),
-            const SizedBox(height: 22),
-            _buildStatistics(),
-            const SizedBox(height: 28),
-            _buildAdminList(),
-          ],
-        ),
-      ),
-    );
-  }
+          );
+        }
 
-  Widget _sectionTitle(String text) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 22,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-  Widget _buildTopSection() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth > 600;
+        final allAdmins = snapshot.data?.docs ?? [];
 
-        final button = CustomButton(
-          title: 'Add New Admin',
-          icon: Icons.person_add_alt_1,
-          onPressed: () => showAdminDialog(),
-          height: 46,
-        );
+        final activeCount = allAdmins.where((doc) {
+          return (doc.data()['status'] ?? 'inactive')
+                  .toString()
+                  .toLowerCase() ==
+              'active';
+        }).length;
 
-        return Flex(
-          direction: isWide ? Axis.horizontal : Axis.vertical,
-          crossAxisAlignment: isWide
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _sectionTitle('Admin Accounts')),
-            if (!isWide) const SizedBox(height: 15),
-            if (isWide)
-              SizedBox(width: 180, child: button)
-            else
-              SizedBox(width: double.infinity, child: button),
-          ],
-        );
-      },
-    );
-  }
+        final filteredAdmins = allAdmins.where((doc) {
+          final data = doc.data();
 
-  Widget _buildStatistics() {
-    final stats = [
-      {
-        'title': 'Total Admins',
-        'value': admins.length.toString(),
-        'icon': Icons.admin_panel_settings_outlined,
-        'color': AppColors.primary,
-      },
-      {
-        'title': 'Active Admins',
-        'value': activeCount.toString(),
-        'icon': Icons.verified_user_outlined,
-        'color': AppColors.success,
-      },
-      {
-        'title': 'Pending Admins',
-        'value': pendingCount.toString(),
-        'icon': Icons.pending_actions_outlined,
-        'color': AppColors.warning,
-      },
-      {
-        'title': 'Suspended Admins',
-        'value': suspendedCount.toString(),
-        'icon': Icons.block_outlined,
-        'color': AppColors.error,
-      },
-    ];
+          final name = (data['name'] ?? '').toString().toLowerCase();
+          final email = (data['email'] ?? '').toString().toLowerCase();
+          final hostel = (data['hostel_name'] ?? '').toString().toLowerCase();
+          final status = (data['status'] ?? 'inactive')
+              .toString()
+              .toLowerCase();
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth > 1000
-            ? 4
-            : constraints.maxWidth > 600
-            ? 2
-            : 1;
+          final matchesSearch =
+              name.contains(_search) ||
+              email.contains(_search) ||
+              hostel.contains(_search);
 
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: stats.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 2.1,
-          ),
-          itemBuilder: (context, index) {
-            final item = stats[index];
-            final color = item['color'] as Color;
+          final matchesStatus =
+              _statusFilter == 'all' || status == _statusFilter;
 
-            return Container(
-              padding: const EdgeInsets.all(18),
-              decoration: AppDecor.card(),
-              child: Row(
-                children: [
-                  Container(
-                    height: 46,
-                    width: 46,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(item['icon'] as IconData, color: color),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item['value'] as String,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          item['title'] as String,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+          return matchesSearch && matchesStatus;
+        }).toList();
 
-  Widget _buildAdminList() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: AppDecor.card(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Admins Directory',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 18),
-          CustomTextField(
-            label: 'Search Admins',
-            hint: 'Search by name, email, hostel or location',
-            controller: searchController,
-            prefixIcon: Icons.search,
-            onChanged: (value) => setState(() {}),
-          ),
-          const SizedBox(height: 15),
-          Wrap(
-            spacing: 8,
-            children: ['All', 'Active', 'Pending', 'Suspended'].map((filter) {
-              final selected = selectedFilter == filter;
-              return ChoiceChip(
-                label: Text(filter),
-                selected: selected,
-                selectedColor: AppColors.primaryLight,
-                labelStyle: TextStyle(
-                  color: selected ? AppColors.primary : AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-                side: const BorderSide(color: AppColors.border),
-                onSelected: (_) {
-                  setState(() => selectedFilter = filter);
-                },
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-          if (filteredAdmins.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(25),
-              child: Center(
-                child: Text(
-                  'No admins found',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-              ),
-            )
-          else
-            ...filteredAdmins.map((admin) {
-              final index = admins.indexOf(admin);
-              return _adminTile(admin, index);
-            }),
-        ],
-      ),
-    );
-  }
-
-  Widget _adminTile(Map<String, dynamic> admin, int index) {
-    final status = admin['status'] as String;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 13),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: AppColors.zebra,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth > 650;
-
-          final details = Row(
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(isMobile ? 16 : 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                height: 46,
-                width: 46,
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
+                  gradient: AppColors.heroGradient,
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Icon(
-                  Icons.admin_panel_settings_outlined,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
+                child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      admin['name'],
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      admin['email'],
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '${admin['hostel']} • ${admin['location']}',
-                      style: const TextStyle(
+                      'HOSTEL MANAGEMENT',
+                      style: TextStyle(
+                        color: Colors.white70,
                         fontSize: 11,
-                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'Hostel Admins',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Manage administrators assigned to individual hostels.',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _isCreating ? null : _showCreateAdminDialog,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: Text(_isCreating ? 'Loading...' : 'Add Admin'),
+                ),
+              ),
+              const SizedBox(height: 20),
+              GridView.count(
+                crossAxisCount: isMobile ? 1 : 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: isMobile ? 4.2 : 2.1,
+                children: [
+                  _statCard(
+                    'Total Admins',
+                    allAdmins.length,
+                    Icons.admin_panel_settings_outlined,
+                  ),
+                  _statCard(
+                    'Active Admins',
+                    activeCount,
+                    Icons.verified_user_outlined,
+                  ),
+                  _statCard(
+                    'Disabled Admins',
+                    allAdmins.length - activeCount,
+                    Icons.block_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: AppDecor.card(radius: 16),
+                child: Wrap(
+                  spacing: 14,
+                  runSpacing: 14,
+                  children: [
+                    SizedBox(
+                      width: isMobile ? double.infinity : 320,
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) {
+                          setState(() {
+                            _search = value.trim().toLowerCase();
+                          });
+                        },
+                        decoration: _decoration(
+                          hint: 'Search admin by name, email or hostel',
+                          icon: Icons.search,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: isMobile ? double.infinity : 200,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _statusFilter,
+                        decoration: _decoration(label: 'Status'),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'all',
+                            child: Text('All Status'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'active',
+                            child: Text('Active'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'disabled',
+                            child: Text('Disabled'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() => _statusFilter = value);
+                        },
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          );
-
-          final actions = Wrap(
-            spacing: 5,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _statusBadge(status),
-              IconButton(
-                tooltip: 'View Details',
-                onPressed: () => showAdminDetails(admin),
-                icon: const Icon(
-                  Icons.visibility_outlined,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(
-                  Icons.more_vert,
-                  color: AppColors.textSecondary,
-                ),
-                onSelected: (value) {
-                  if (value == 'edit') {
-                    showAdminDialog(admin: admin, index: index);
-                  } else if (value == 'activate') {
-                    updateStatus(index, 'Active');
-                  } else if (value == 'suspend') {
-                    updateStatus(index, 'Suspended');
-                  } else if (value == 'pending') {
-                    updateStatus(index, 'Pending');
-                  } else if (value == 'delete') {
-                    deleteAdmin(index);
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Edit Admin')),
-                  if (status != 'Active')
-                    const PopupMenuItem(
-                      value: 'activate',
-                      child: Text('Activate Admin'),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Administrator Accounts',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  if (status != 'Suspended')
-                    const PopupMenuItem(
-                      value: 'suspend',
-                      child: Text('Suspend Admin'),
-                    ),
-                  if (status != 'Pending')
-                    const PopupMenuItem(
-                      value: 'pending',
-                      child: Text('Set Pending'),
-                    ),
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Delete Admin'),
+                  ),
+                  Text(
+                    '${filteredAdmins.length} records',
+                    style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              if (filteredAdmins.isEmpty)
+                _emptyState(
+                  allAdmins.isEmpty
+                      ? 'No hostel admins found. Add your first admin.'
+                      : 'No admins match your search.',
+                )
+              else
+                ...filteredAdmins.map((doc) => _adminTile(doc.id, doc.data())),
             ],
-          );
-
-          if (isWide) {
-            return Row(
-              children: [
-                Expanded(child: details),
-                actions,
-              ],
-            );
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              details,
-              const SizedBox(height: 12),
-              Align(alignment: Alignment.centerRight, child: actions),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _statusBadge(String status) {
-    final color = status == 'Active'
-        ? AppColors.success
-        : status == 'Pending'
-        ? AppColors.warning
-        : AppColors.error;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        status.toUpperCase(),
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

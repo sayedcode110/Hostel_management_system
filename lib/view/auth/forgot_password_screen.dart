@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:hostels_management_system/core/widgets/auth_widgets.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -13,6 +14,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final emailController = TextEditingController();
   final formKey = GlobalKey<FormState>();
+
   bool isLoading = false;
 
   @override
@@ -22,9 +24,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> sendResetEmail() async {
+    if (isLoading) return;
+
     if (!formKey.currentState!.validate()) return;
 
-    setState(() => isLoading = true);
+    setState(() {
+      isLoading = true;
+    });
 
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(
@@ -32,23 +38,49 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset link sent to your email!'),
-          backgroundColor: AuthColors.teal,
-        ),
+
+      Get.snackbar(
+        'Email Sent',
+        'If an account exists for this email, a password reset link will be sent.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AuthColors.teal,
+        colorText: Colors.white,
+        duration: const Duration(seconds: 4),
       );
-      Get.back(); // Go back to login
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message ?? 'Failed to send reset email.'),
-          backgroundColor: AuthColors.error,
-        ),
+
+      String message = 'Unable to send reset email. Try again.';
+
+      if (e.code == 'invalid-email') {
+        message = 'Please enter a valid email address.';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Check your internet connection.';
+      } else if (e.code == 'too-many-requests') {
+        message = 'Too many attempts. Please try again later.';
+      }
+
+      Get.snackbar(
+        'Password Reset Error',
+        message,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AuthColors.error,
+        colorText: Colors.white,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      Get.snackbar(
+        'Error',
+        'Something went wrong. Please try again.',
+        snackPosition: SnackPosition.BOTTOM,
       );
     } finally {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
 
@@ -65,12 +97,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               title: 'Forgot password?',
               subtitle: 'Enter your registered email address to receive a password reset link.',
             ),
+
             const SizedBox(height: 28),
+
             const AuthLabel('Email Address'),
+
             const SizedBox(height: 8),
+
             TextFormField(
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => sendResetEmail(),
               style: authFieldTextStyle,
               decoration: authInputDecoration(
@@ -81,22 +118,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 if (value == null || value.trim().isEmpty) {
                   return 'Email is required';
                 }
+
                 if (!GetUtils.isEmail(value.trim())) {
                   return 'Enter a valid email address';
                 }
+
                 return null;
               },
             ),
+
             const SizedBox(height: 20),
+
             AuthButton(
               label: 'Send reset link',
               loading: isLoading,
               onPressed: sendResetEmail,
             ),
+
             const SizedBox(height: 10),
+
             Center(
               child: TextButton.icon(
-                onPressed: () => Get.back(),
+                onPressed: isLoading ? null : () => Get.back(),
                 icon: const Icon(
                   Icons.arrow_back,
                   size: 16,
@@ -112,7 +155,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
               ),
             ),
+
             const SizedBox(height: 14),
+
             const AuthFooter(),
           ],
         ),
